@@ -314,9 +314,14 @@ namespace EldritchMile.Core.ProbabilityDialogue
 
             if (success)
             {
-                RunOutcome(option.source.successOutcome);
-                CurrentState = State.End;
-                OnEnded?.Invoke(true);
+                // 要交出東西、而且可以自己挑的（《時藏》給他吃的）—— 先問玩家挑哪一個，再套用效果
+                List<EventEffect> outcome = option.source.successOutcome;
+                ResolveChoicesThen(outcome, delegate
+                {
+                    RunOutcome(outcome);
+                    CurrentState = State.End;
+                    OnEnded?.Invoke(true);
+                });
                 return true;
             }
 
@@ -336,6 +341,7 @@ namespace EldritchMile.Core.ProbabilityDialogue
             // 最後一個回答也失敗
             CurrentPrompt = Data.finalFailureText;
             OnPromptChanged?.Invoke(FailureCount, CurrentPrompt);
+            chosenItems.Clear();
             RunOutcome(Data.terminalFailureOutcome);
             CurrentState = State.End;
             OnEnded?.Invoke(false);
@@ -357,6 +363,91 @@ namespace EldritchMile.Core.ProbabilityDialogue
         /// ⚠️ **一定要在 `OnEnded` 之前呼叫** —— UI 是在那個事件裡讀結算文字的。
         /// 兩處呼叫端（成功、全部失敗）目前都是這個順序，改的時候不要換過去。
         /// </summary>
+        // ==========================================
+        // 自選要交出的道具（2026-11-23：《時藏》「給他吃的」要能挑給哪一個食物）
+        // ==========================================
+
+        /// <summary>
+        /// UI 提供：從 candidates（道具 id）裡讓玩家挑**一個**，挑完呼叫第四個參數回傳 id。
+        /// 第三個參數是這個效果還要挑幾個。null = 不問，照舊自動扣。
+        /// 事件那邊（EventStageController）早就有同一套，這裡補上對話這條路 ——
+        /// 唯一會問的那個事件《好餓好餓的貪吃鬼》封存之後，玩家就再也沒機會自己挑了。
+        /// </summary>
+        public Action<EventEffect, List<string>, int, Action<string>> ChooseItem;
+
+        /// <summary>正在等玩家挑道具。View 要等它變回 false 才播結果文字</summary>
+        public bool AwaitingChoice { get; private set; }
+
+        private readonly Dictionary<EventEffect, List<string>> chosenItems = new Dictionary<EventEffect, List<string>>();
+
+        private void ResolveChoicesThen(List<EventEffect> effects, Action then)
+        {
+            chosenItems.Clear();
+            ContinueChoices(effects, then);
+        }
+
+        private void ContinueChoices(List<EventEffect> effects, Action then)
+        {
+            RunContext run = GameFlowManager.Instance != null ? GameFlowManager.Instance.Run : null;
+
+            if (ChooseItem != null && run != null && effects != null)
+            {
+                for (int i = 0; i < effects.Count; i++)
+                {
+                    EventEffect e = effects[i];
+                    if (e == null || !e.NeedsChoice) continue;
+
+                    List<string> picked;
+                    if (!chosenItems.TryGetValue(e, out picked)) { picked = new List<string>(); chosenItems[e] = picked; }
+                    if (picked.Count >= e.amount) continue;
+
+                    List<string> candidates = ChoiceCandidates(run, e.key);
+                    if (candidates.Count == 0) break;   // 付不起 —— 交給效果自己處理
+
+                    // 只剩一種 → 不必問
+                    if (candidates.Count == 1)
+                    {
+                        picked.Add(candidates[0]);
+                        ContinueChoices(effects, then);
+                        return;
+                    }
+
+                    AwaitingChoice = true;
+                    EventEffect pending = e;
+                    ChooseItem(e, candidates, e.amount - picked.Count, delegate (string id)
+                    {
+                        chosenItems[pending].Add(string.IsNullOrEmpty(id) ? candidates[0] : id);
+                        ContinueChoices(effects, then);
+                    });
+                    return;
+                }
+            }
+
+            AwaitingChoice = false;
+            then();
+        }
+
+        /// <summary>背包裡帶這個標籤、扣掉這一次已經挑走的還有剩的道具 id（不重複）</summary>
+        private List<string> ChoiceCandidates(RunContext run, string tag)
+        {
+            var result = new List<string>();
+            for (int i = 0; i < run.inventory.Count; i++)
+            {
+                ItemStack s = run.inventory[i];
+                if (s == null || s.count <= 0 || result.Contains(s.id)) continue;
+                ItemData d = GameFlowManager.Item(s.id);
+                if (d == null || !d.HasTag(tag)) continue;
+
+                int taken = 0;
+                foreach (KeyValuePair<EventEffect, List<string>> kv in chosenItems)
+                    for (int k = 0; k < kv.Value.Count; k++) if (kv.Value[k] == s.id) taken++;
+                if (run.CountOf(s.id) - taken <= 0) continue;
+
+                result.Add(s.id);
+            }
+            return result;
+        }
+
         /// <summary>
         /// true = 給東西的效果（道具、戰利品表、金幣）先不入袋，收進 <see cref="PendingItems"/>／<see cref="PendingMoney"/>，
         /// 由 Stage 打開物資清單讓玩家領。Stage 有獎勵畫面時才設。（2026-11-23）
@@ -391,7 +482,10 @@ namespace EldritchMile.Core.ProbabilityDialogue
                 if (DeferGrants && effects[i].TryCollectGrant(PendingItems, ref PendingMoney)) continue;
 
                 // ⚠️ 回傳值就是給玩家看的那句話。丟掉的話結算永遠不會出現
-                string note = effects[i].Apply(run);
+                List<string> chosen;
+                string note = chosenItems.TryGetValue(effects[i], out chosen) && chosen.Count > 0
+                    ? effects[i].ApplyChosen(run, chosen)
+                    : effects[i].Apply(run);
                 if (!string.IsNullOrEmpty(note)) notes.Add(note);
             }
 

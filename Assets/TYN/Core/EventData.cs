@@ -117,7 +117,7 @@ namespace EldritchMile.Core
         [Tooltip("ConsumeItemByTag 專用：**讓玩家自己挑**要交出哪一個（用選項框列出背包裡符合標籤的東西）。\n" +
                  "取消勾選 = 照舊自動扣。\n\n" +
                  "（2026-09-17 文案：《貪吃鬼》這類事件，要給出的食物可以自選）\n" +
-                 "⚠️ 只有事件（EventStageController）會問；別的地方套用這個效果時仍然自動扣")]
+                 "事件與遭遇（機率對話，判定成功後）都會問；別的地方套用這個效果時仍然自動扣")]
         public bool letPlayerChoose = true;
 
         /// <summary>套用前要不要先讓玩家從**牌組**挑一張（銷毀武器牌／信仰牌）。</summary>
