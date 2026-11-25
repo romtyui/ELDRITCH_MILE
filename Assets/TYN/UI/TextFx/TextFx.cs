@@ -17,6 +17,12 @@ namespace EldritchMile.UI
     ///     <flicker>那盞燈</flicker>       ← 忽明忽滅
     ///
     /// 中文標籤也可以：<抖>…</抖>、<波>…</波>、<閃>…</閃>（同上，可加 =強度）。
+    ///
+    ///     先出一句<停>再出一句<停=1.2>然後再出一句     ← 停頓（2026-11-25）
+    ///
+    /// <停>／<停頓>／<pause> 是**單一個標籤、沒有結尾**，=後面是秒數，預設 0.5 秒。
+    /// 只有對話框的打字機會真的停（DialogueBoxUI 用 <see cref="ExtractPauses"/> 拿走）；
+    /// 其他地方（選項、說明框）沒有打字機，這個標籤會被直接拿掉，不會原樣印出來。
     /// 可以跟 TMP 原本的標籤混用（<color>、<b>、<size>…），**但特效之間不能互相包**
     /// （<shake><wave>…</wave></shake> 只會留外面那一層）—— 底層借的是 TMP 的 <link>，它不能巢狀。
     ///
@@ -118,18 +124,95 @@ namespace EldritchMile.UI
             { "flicker", "flicker" }, { "閃", "flicker" }, { "閃爍", "flicker" },
         };
 
+        /// 停頓標籤的各種寫法（比對時英文不分大小寫）
+        private static readonly HashSet<string> PauseNames = new HashSet<string> { "pause", "停", "停頓" };
+
+        /// <summary>停頓標籤沒寫秒數時停多久</summary>
+        public const float DefaultPauseSeconds = 0.5f;
+
         public static bool ContainsFxTag(string s)
         {
             if (string.IsNullOrEmpty(s) || s.IndexOf('<') < 0) return false;
             foreach (string k in Aliases.Keys)
                 if (s.IndexOf("<" + k, System.StringComparison.Ordinal) >= 0) return true;
+            return ContainsPause(s);
+        }
+
+        public static bool ContainsPause(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf('<') < 0) return false;
+            foreach (string k in PauseNames)
+                if (s.IndexOf("<" + k, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;
+        }
+
+        /// <summary>
+        /// 把停頓標籤換成 <paramref name="marker"/>，秒數依出現順序放進 <paramref name="seconds"/>。
+        /// 對話框的打字機用 —— 換成零寬字元（​）之後，TMP 把它當成一個看不見的字，
+        /// 打字機數到那個字就停 <paramref name="seconds"/> 裡對應的秒數。其他標籤原樣保留。
+        /// </summary>
+        public static string ExtractPauses(string s, List<float> seconds, string marker)
+        {
+            if (!ContainsPause(s)) return s;
+
+            var sb = new StringBuilder(s.Length);
+            int i = 0;
+            while (i < s.Length)
+            {
+                if (s[i] == '<')
+                {
+                    int close = s.IndexOf('>', i + 1);
+                    if (close > i)
+                    {
+                        float sec;
+                        bool closing;
+                        if (TryParsePause(s.Substring(i + 1, close - i - 1), out sec, out closing))
+                        {
+                            if (!closing)
+                            {
+                                if (seconds != null) seconds.Add(sec);
+                                sb.Append(marker);
+                            }
+                            i = close + 1;
+                            continue;
+                        }
+                    }
+                }
+                sb.Append(s[i]);
+                i++;
+            }
+            return sb.ToString();
+        }
+
+        private static bool TryParsePause(string inner, out float seconds, out bool closing)
+        {
+            seconds = DefaultPauseSeconds;
+            closing = inner.StartsWith("/");
+            string body = closing ? inner.Substring(1) : inner;
+            string name = body, arg = null;
+            int eq = body.IndexOf('=');
+            if (eq >= 0) { name = body.Substring(0, eq); arg = body.Substring(eq + 1).Trim().Trim('"'); }
+
+            name = name.Trim();
+            bool match = false;
+            foreach (string k in PauseNames)
+                if (string.Equals(k, name, System.StringComparison.OrdinalIgnoreCase)) { match = true; break; }
+            if (!match) return false;
+
+            float v;
+            if (!string.IsNullOrEmpty(arg) &&
+                float.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
+                seconds = Mathf.Max(0f, v);
+            return true;
         }
 
         /// <summary>&lt;shake=2&gt; → &lt;link="fx:shake:2"&gt;、&lt;/shake&gt; → &lt;/link&gt;。其他標籤原樣保留</summary>
         public string PreprocessText(string s)
         {
             if (!ContainsFxTag(s)) return s;
+
+            // 沒有打字機的地方：停頓標籤直接拿掉（對話框在設文字之前就已經自己處理過了）
+            s = ExtractPauses(s, null, "");
 
             var sb = new StringBuilder(s.Length + 32);
             int i = 0;

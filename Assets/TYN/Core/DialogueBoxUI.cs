@@ -637,6 +637,10 @@ namespace EldritchMile.Core
 
             StopTyping();
 
+            // 停頓標籤（<停>、<停=1.2>）：換成看不見的零寬字元，打字機數到那個字就停一下（2026-11-25 文案需求）
+            var pauses = new System.Collections.Generic.List<float>();
+            message = EldritchMile.UI.TextFx.ExtractPauses(message, pauses, charsPerSecond > 0f ? PauseMarker : "");
+
             if (charsPerSecond <= 0f)
             {
                 bodyText.text = message;
@@ -645,10 +649,13 @@ namespace EldritchMile.Core
                 return;
             }
 
-            typing = StartCoroutine(TypeRoutine(message));
+            typing = StartCoroutine(TypeRoutine(message, pauses));
         }
 
-        private IEnumerator TypeRoutine(string message)
+        /// 停頓的位置記號。零寬空白：TMP 把它當成一個字（佔一格 characterInfo），但畫不出任何東西
+        private const string PauseMarker = "\u200B";
+
+        private IEnumerator TypeRoutine(string message, System.Collections.Generic.List<float> pauses)
         {
             IsTyping = true;
 
@@ -658,10 +665,32 @@ namespace EldritchMile.Core
             int total = bodyText.textInfo.characterCount;
             bodyText.maxVisibleCharacters = 0;
 
+            // 停頓記號在第幾個字（照出現順序，跟 pauses 的秒數一一對應）
+            var pauseAt = new System.Collections.Generic.List<int>();
+            if (pauses != null && pauses.Count > 0)
+            {
+                TMP_CharacterInfo[] info = bodyText.textInfo.characterInfo;
+                for (int i = 0; i < total && pauseAt.Count < pauses.Count; i++)
+                    if (info[i].character == '\u200B') pauseAt.Add(i);
+            }
+            int nextPause = 0;
+
             float shown = 0f;
             while (shown < total)
             {
                 shown += charsPerSecond * Time.unscaledDeltaTime;
+
+                // 打到停頓記號：先顯示到它為止，停該停的秒數，再接著打
+                if (nextPause < pauseAt.Count && shown > pauseAt[nextPause])
+                {
+                    shown = pauseAt[nextPause] + 1;
+                    bodyText.maxVisibleCharacters = Mathf.Min(total, Mathf.FloorToInt(shown));
+                    float wait = pauses[nextPause];
+                    nextPause++;
+                    if (wait > 0f) yield return new WaitForSecondsRealtime(wait);
+                    continue;
+                }
+
                 bodyText.maxVisibleCharacters = Mathf.Min(total, Mathf.FloorToInt(shown));
                 yield return null;
             }
