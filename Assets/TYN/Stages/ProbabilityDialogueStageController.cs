@@ -217,11 +217,22 @@ public class ProbabilityDialogueStageController : StageController
         if (rewardScreen != null && run != null && session != null && session.HasPendingRewards)
         {
             SetEndButtonVisible(false);
-            // 物資清單自己有離開鍵（右下角那個 EXIT），我們的共用 EXIT 要先收，不然右下角疊兩個
-            EldritchMile.UI.SharedExitUI.Instance?.Hide();
-            if (PopupService.Instance != null) PopupService.Instance.CloseAll();
+
+            // ⚠️ 2026-11-27 討論：物資清單要等玩家**讀完、點過**最後一句才出來 ——
+            //    之前是「字打完」就蓋上來，最後那句結果文字根本來不及看。
+            //    跟離開這一站同一個做法：再點一下對話框
             var items = new System.Collections.Generic.List<ItemStack>(session.PendingItems);
-            rewardScreen.OpenGiven(run, session.PendingMoney, items, Report);
+            int money = session.PendingMoney;
+            System.Action openRewards = delegate
+            {
+                // 物資清單自己有離開鍵（右下角那個 EXIT），我們的共用 EXIT 要先收，不然右下角疊兩個
+                EldritchMile.UI.SharedExitUI.Instance?.Hide();
+                if (PopupService.Instance != null) PopupService.Instance.CloseAll();
+                rewardScreen.OpenGiven(run, money, items, Report);
+            };
+
+            if (PopupService.Instance != null) PopupService.Instance.ArmDismiss(dismissGrace, openRewards);
+            else openRewards();
             yield break;
         }
 

@@ -57,6 +57,10 @@ namespace EldritchMile.Core
         [Tooltip("休息節點（回復 HP 或 SAN 二選一）的機率。2026-10-25 追加")]
         [Range(0f, 1f)] public float restChance = 0.1f;
 
+        [Tooltip("故事事件節點（這一站就是一段事件）的機率。2026-11-27 追加 ——\n" +
+                 "事件不再插在其他節點前面，只出現在這種節點。剩下的機率才是探索房")]
+        [Range(0f, 1f)] public float storyEventChance = 0.15f;
+
         [Header("路線組成（生成完再調，2026-10-25）")]
         [Tooltip("每條從起點到首領的路線，商店數控制在 1 ~ maxShopsPerRoute 間。\n" +
                  "勾了之後上面的 shopChance 不作用（商店改由這條規則放）")]
@@ -178,6 +182,16 @@ namespace EldritchMile.Core
         [Tooltip("每一站最多幾條往前的路。太多會變成三角網格，太少會退回一直線")]
         [Range(1, 5)] public int maxForwardLinks = 2;
 
+        [Tooltip("Lanes 用：起點分出幾條路線。實際條數受地形限制（找不到那麼多條互不相交的路就少幾條）")]
+        [Range(2, 4)] public int laneCount = 3;
+
+        [Tooltip("Lanes 用：**每幾層**相鄰的兩條路線之間才有一條岔路相通。0 = 從頭到尾各走各的。\n" +
+                 "（2026-11-27 討論：路線要明確，隔三四個節點才有交在一起的路徑）")]
+        [Range(0, 6)] public int mergeEveryLayers = 3;
+
+        [Tooltip("Lanes 用：到了可以相通的那一層，每條路線往隔壁路線拉一條岔路的機率")]
+        [Range(0f, 1f)] public float laneCrossChance = 0.6f;
+
         [Tooltip("連線最多容許幾層落差。1 = 只能往前一層，2 = 可以跳一層（路更自由）")]
         [Range(1, 3)] public int maxLayerJump = 1;
 
@@ -270,6 +284,12 @@ namespace EldritchMile.Core
         /// 稀疏，看起來像走出來的路。
         /// </summary>
         SpanningTree = 1,
+
+        /// <summary>
+        /// 幾條**互不相交**的路線從起點一路通到首領，每隔幾層才有岔路相通。
+        /// 不在任何路線上的節點拿掉。2026-11-27 討論：「疏散地圖節點，明確路線」。
+        /// </summary>
+        Lanes = 2,
     }
 
     public enum DemoRouteShape

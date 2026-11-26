@@ -24,6 +24,7 @@ MonoBehaviour:
   specialEventChance: 0
   dialogueChance: 0.15
   restChance: 0.1
+  storyEventChance: 0.15
   shopsPerRoute: 1
   maxShopsPerRoute: 2
   shopMinLayerRatio: 0.3
@@ -47,9 +48,12 @@ MonoBehaviour:
   terrainNodeCount: 38
   minNodeSpacing: 9
   maxLinkDistance: 22
-  linkMode: 1
+  linkMode: 2
   extraLinkChance: 0.2
   maxForwardLinks: 2
+  laneCount: 3
+  mergeEveryLayers: 3
+  laneCrossChance: 0.6
   maxLayerJump: 1
   verticalMargin: 10
   horizontalMargin: 20

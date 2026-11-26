@@ -130,7 +130,7 @@ namespace EldritchMile.Core
         public string ApplyChosenCard(CardData card)
         {
             if (card == null) return "";
-            return PlayerVitals.RemoveCardFromDeck(card) ? $"失去「{card.cardName}」" : "";
+            return PlayerVitals.RemoveCardFromDeck(card) ? $"失去「{CardNames.Of(card)}」" : "";
         }
 
         /// <summary>套用前要不要先讓玩家挑。</summary>

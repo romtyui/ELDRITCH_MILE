@@ -570,8 +570,15 @@ namespace EldritchMile.Core
 
             // 只留「跳數差剛好 1」的三角化邊。因為層數就是 BFS 跳數，
             // 每個節點必然有前有後 —— 不需要補洞，平面性完整保留
-            if (s.linkMode == TerrainLinkMode.SpanningTree)
+            if (s.linkMode == TerrainLinkMode.Lanes
+                && LinkLanes(nodes, pts, layer, adj, maxHop, s, rng, bossIdx >= 0 ? remap[bossIdx] : -1))
             {
+                // 不在路線上的節點已經沒有任何邊 —— 交給 RemoveStrandedNodes 一起收掉
+                RemoveStrandedNodes(map, maxHop);
+            }
+            else if (s.linkMode == TerrainLinkMode.SpanningTree || s.linkMode == TerrainLinkMode.Lanes)
+            {
+                for (int i = 0; i < nodes.Count; i++) nodes[i].nextNodeIds.Clear();
                 // 先只連必要的，再依機率加回 —— 順序與 Triangulation 相反，見那一支的說明
                 LinkSpanningTree(nodes, pts, layer, adj, maxHop, s, rng);
 
@@ -1022,6 +1029,130 @@ namespace EldritchMile.Core
                     if (nodes[i].nextNodeIds.Count >= s.maxForwardLinks) break;
                 }
             }
+        }
+
+        /// <summary>
+        /// 【Lanes】幾條互不相交的路線，每隔幾層才有岔路相通。2026-11-27 討論：
+        /// 「疏散地圖節點，明確路線，隔三四個節點才有交在一起的路徑」。
+        ///
+        /// ────────────────────────────────────────────────────────
+        /// 【為什麼不是在 SpanningTree 上限制匯流】試過：限制「非匯流層不准兩條路進同一站」之後，
+        /// 200 張圖平均匯流點只從 19 降到 18 —— 匯流主要來自三角網本身（下一層的點比這一層少，
+        /// 一定有人得擠進同一站），不是連法挑的。要路線分明，得**先決定路線、再決定留哪些點**。
+        ///
+        /// 【怎麼找路線】一條一條找從起點到首領的路，每條都挑「跟已有路線共用最少節點」的那一條；
+        /// 只有地形窄到沒得選才會共用（那一站就是交會點）。只走「跳數 +1」的三角化邊，所以每條路一樣長、而且連線不會交叉（三角化是平面圖）。
+        /// 不在任何一條路上的點全部不要 —— 節點自然疏散。
+        ///
+        /// 【岔路】只在第 mergeEveryLayers、2×mergeEveryLayers… 層，左右相鄰的兩條路之間
+        /// 依 laneCrossChance 拉一條（也只用三角化的邊）。
+        ///
+        /// 找不到至少兩條路（地形太窄）就回傳 false，由呼叫端退回 SpanningTree。
+        /// </summary>
+        private static bool LinkLanes(
+            List<RunNodeData> nodes, List<Vector2> pts, int[] layer, List<List<int>> adj,
+            int maxHop, MapGenerationSettings s, System.Random rng, int boss)
+        {
+            int n = nodes.Count;
+            int start = -1;
+            for (int i = 0; i < n; i++) if (layer[i] == 0) { start = i; break; }
+            if (boss < 0)
+                for (int i = 0; i < n; i++) if (layer[i] == maxHop) { boss = i; break; }
+            if (start < 0 || boss < 0 || maxHop < 2) return false;
+
+            int want = Mathf.Max(2, s.laneCount);
+
+            // 依層排好，DP 只往 +1 層走
+            var order = new List<int>();
+            for (int i = 0; i < n; i++) if (layer[i] >= 0 && layer[i] <= layer[boss]) order.Add(i);
+            order.Sort((x, y) => layer[x].CompareTo(layer[y]));
+
+            // ── 一條一條找：每條都挑「跟已經有的路線共用最少節點」的那一條 ──
+            // 共用一個點的代價遠大於繞遠路，所以只有地形窄到沒得選（瓶頸）才會共用 ——
+            // 那一站自然就是路線交會的地方。最大流版只接受完全不相交的路，
+            // 但起點常在角落、只有一個出口，實測多半湊不到兩條，只好退回舊連法。
+            const float ShareCost = 1000f;
+            var useCount = new int[n];
+            var lanes = new List<List<int>>();
+            var cost = new float[n];
+            var prev = new int[n];
+
+            for (int f = 0; f < want; f++)
+            {
+                for (int i = 0; i < n; i++) { cost[i] = float.MaxValue; prev[i] = -1; }
+                cost[start] = 0f;
+
+                for (int oi = 0; oi < order.Count; oi++)
+                {
+                    int u = order[oi];
+                    if (cost[u] == float.MaxValue) continue;
+                    for (int k = 0; k < adj[u].Count; k++)
+                    {
+                        int v = adj[u][k];
+                        if (layer[v] != layer[u] + 1 || layer[v] > layer[boss]) continue;
+
+                        float c = cost[u] + (pts[v] - pts[u]).magnitude * 0.01f + (float)rng.NextDouble() * 0.05f;
+                        if (v != boss && useCount[v] > 0) c += ShareCost * useCount[v];
+                        if (c >= cost[v]) continue;
+                        cost[v] = c;
+                        prev[v] = u;
+                    }
+                }
+                if (prev[boss] < 0) break;
+
+                var lane = new List<int>();
+                for (int v = boss; v >= 0; v = v == start ? -1 : prev[v]) lane.Add(v);
+                lane.Reverse();
+
+                // 新走到的站不到兩個 —— 這條等於沒有新路線，不要了
+                // （地形窄的圖第二條路常常大半跟第一條共用，只在中間繞開一段 —— 那也算一條岔路，留著）
+                int fresh = 0;
+                for (int k = 1; k + 1 < lane.Count; k++) if (useCount[lane[k]] == 0) fresh++;
+                if (lanes.Count > 0 && fresh < 2) break;
+
+                for (int k = 0; k < lane.Count; k++) useCount[lane[k]]++;
+                lanes.Add(lane);
+            }
+            if (lanes.Count < 2) return false;
+
+            // 由左到右排好 —— 「隔壁的路線」才有意義（用整條路的平均 x：開頭可能共用同一站）
+            System.Func<List<int>, float> meanX = l => { float t = 0f; for (int k = 0; k < l.Count; k++) t += pts[l[k]].x; return t / l.Count; };
+            lanes.Sort((x, y) => meanX(x).CompareTo(meanX(y)));
+
+            // ── 連線 ──
+            for (int i = 0; i < n; i++) nodes[i].nextNodeIds.Clear();
+            foreach (var lane in lanes)
+                for (int k = 0; k + 1 < lane.Count; k++)
+                    if (!nodes[lane[k]].nextNodeIds.Contains(nodes[lane[k + 1]].nodeId))
+                        nodes[lane[k]].nextNodeIds.Add(nodes[lane[k + 1]].nodeId);
+
+            int every = s.mergeEveryLayers;
+            if (every > 0 && s.laneCrossChance > 0f)
+            {
+                for (int l = every; l + 1 < layer[boss]; l += every)
+                {
+                    for (int a = 0; a + 1 < lanes.Count; a++)
+                    {
+                        // 左右兩條各試一個方向，**一層最多一條** —— 岔路稀少才看得出是岔路
+                        // lane[l] 就是那條路在第 l 層的點（每一步剛好 +1 層）
+                        int la = lanes[a][l], lb = lanes[a + 1][l];
+                        int na = lanes[a][l + 1], nb = lanes[a + 1][l + 1];
+                        bool flip = rng.NextDouble() < 0.5;
+                        int from = flip ? lb : la, to = flip ? na : nb;
+                        if (!adj[from].Contains(to)) { from = flip ? la : lb; to = flip ? nb : na; }
+                        if (!adj[from].Contains(to)) continue;
+                        if (rng.NextDouble() > s.laneCrossChance) continue;
+                        if (!nodes[from].nextNodeIds.Contains(nodes[to].nodeId))
+                            nodes[from].nextNodeIds.Add(nodes[to].nodeId);
+                    }
+                }
+            }
+
+            nodes[boss].kind = MapNodeKind.Boss;
+            for (int i = 0; i < n; i++)
+                if (i != boss && nodes[i].kind == MapNodeKind.Boss)
+                    nodes[i].kind = PickKind(s, rng, maxHop - 1, maxHop + 1);
+            return true;
         }
 
         /// <summary>adj[from] 裡跳數剛好是 wantLayer 的鄰居中，距離最近的那一個。</summary>

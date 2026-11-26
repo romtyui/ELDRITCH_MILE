@@ -226,9 +226,13 @@ namespace EldritchMile.UI.ProbabilityDialogue
                 //    而 Hide() 會關掉整個對話框，回答列就沒有背景可以貼了
                 Box.HoldOpen = true;
 
-                // 立繪上的點擊區：讓玩家點角色能聽到閒聊（跟舊版同一支）
-                if (speakerHitbox == null) speakerHitbox = CharacterHitbox.SceneSpeaker;
-                speakerHitbox?.SetCharacter(session.Data.npcId);
+                // 立繪上的點擊區：讓玩家點角色能聽到閒聊（跟舊版同一支）。
+                // 2026-11-27 討論：遭遇不要對話氣泡 —— 關掉 speechBubbles 時連點擊區也不接
+                if (speechBubbles)
+                {
+                    if (speakerHitbox == null) speakerHitbox = CharacterHitbox.SceneSpeaker;
+                    speakerHitbox?.SetCharacter(session.Data.npcId);
+                }
 
                 PopupService.Instance.OnAllClosed -= HandleAllSpoken;
                 PopupService.Instance.OnAllClosed += HandleAllSpoken;
@@ -360,8 +364,14 @@ namespace EldritchMile.UI.ProbabilityDialogue
         /// true ＝ 等現在那句講完再講。**結語要用這個** ——
         /// 判定反饋才剛冒出來，不等的話結語會把它直接刷掉，玩家只看到閃一下。
         /// </param>
+        [Header("對話氣泡")]
+        [Tooltip("遭遇時角色會不會冒對話氣泡（開場問候、判定反應、道別、點立繪閒聊）。\n" +
+                 "2026-11-27 討論決定拿掉 —— 氣泡跟對話框同時講話，畫面太吵。要恢復就勾回來")]
+        public bool speechBubbles = false;
+
         private void Say(string line, bool waitForCurrent = false)
         {
+            if (!speechBubbles) return;
             if (session != null && session.Data != null && session.Data.noBarks) return;
 
             if (string.IsNullOrEmpty(line)) return;

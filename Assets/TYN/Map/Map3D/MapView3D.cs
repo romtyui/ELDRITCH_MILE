@@ -68,6 +68,9 @@ namespace EldritchMile.Map3D
         [Tooltip("首領節點的棋子放大幾倍。（2026-10-18 美術要求 2 倍）")]
         [Min(0.1f)] public float bossPinScale = 2f;
 
+        [Tooltip("祭壇（特殊事件）節點的棋子縮放。2026-11-27 討論：祭壇符號太大，縮小")]
+        [Min(0.1f)] public float specialEventPinScale = 0.7f;
+
         [Header("節點圖（依種類）")]
         public Sprite spriteEvent;
         public Sprite spriteCombat;
@@ -90,6 +93,12 @@ namespace EldritchMile.Map3D
 
         [Tooltip("通道沒有自己的圖時染的顏色。有圖之後就不染")]
         public Color gateTint = new Color(0.6f, 0.75f, 1f, 1f);
+
+        [Tooltip("故事事件節點（2026-11-27 追加：事件有自己的節點）。**還沒有圖** —— 留空會借事件的圖、再染上 storyEventTint")]
+        public Sprite spriteStoryEvent;
+
+        [Tooltip("故事事件沒有自己的圖時染的顏色。有圖之後就不染")]
+        public Color storyEventTint = new Color(1f, 0.85f, 0.45f, 1f);
 
         [Header("進節點的鏡頭")]
         [Tooltip("棋子走到下一站之後，鏡頭推近那一站再收地圖")]
@@ -335,11 +344,15 @@ namespace EldritchMile.Map3D
                 if (n.pin != null)
                 {
                     n.pin.sprite = SpriteFor(d);
-                    FitPin(n.pin, d.kind == MapNodeKind.Boss ? pinWorldHeight * bossPinScale : pinWorldHeight);
+                    float h = pinWorldHeight;
+                    if (d.kind == MapNodeKind.Boss) h *= bossPinScale;
+                    else if (d.kind == MapNodeKind.SpecialEvent) h *= specialEventPinScale;
+                    FitPin(n.pin, h);
                 }
                 if (n.ring != null) FitRing(n.ring);
                 n.kindTint = d.kind == MapNodeKind.Gate && spriteGate == null ? gateTint
-                           : d.kind == MapNodeKind.Rest && spriteRest == null ? restTint : Color.white;
+                           : d.kind == MapNodeKind.Rest && spriteRest == null ? restTint
+                           : d.kind == MapNodeKind.StoryEvent && spriteStoryEvent == null ? storyEventTint : Color.white;
                 n.travelColor = travelColor;
 
                 // 棋子要面向地圖相機，不是主相機
@@ -517,6 +530,7 @@ namespace EldritchMile.Map3D
                 case MapNodeKind.Dialogue: s = spriteDialogue; break;
                 case MapNodeKind.Gate: s = spriteGate; break;
                 case MapNodeKind.Rest: s = spriteRest; break;
+                case MapNodeKind.StoryEvent: s = spriteStoryEvent; break;
                 default: s = spriteEvent; break;
             }
 

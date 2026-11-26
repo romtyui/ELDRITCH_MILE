@@ -343,10 +343,11 @@ namespace EldritchMile.Core
         // ==========================================
 
         /// <summary>
-        /// 後面還有排隊的句子時才能跳。只剩眼前這一句就不用跳（點一下就好），
-        /// 結算頁鎖住推進時也不給跳 —— 那一頁是要玩家看的。
+        /// 後面還有排隊的句子、或眼前這一句還在打字時都能跳；最後一句打完才收起來（那時點一下就好）。
+        /// 結算頁鎖住推進時不給跳 —— 那一頁是要玩家看的。
+        /// （2026-11-27 討論：原本只看「後面還有沒有」，最後一頁一開始打字 SKIP 就消失，看起來像壞掉）
         /// </summary>
-        public bool CanSkip => IsAnyOpen && pending.Count > 0 && !LockAdvance;
+        public bool CanSkip => IsAnyOpen && !LockAdvance && (pending.Count > 0 || (dialogueBox != null && dialogueBox.IsTyping));
 
         /// <summary>
         /// 跳到這一串的**最後一句**，字直接打完。
@@ -359,7 +360,14 @@ namespace EldritchMile.Core
         {
             if (!CanSkip) return;
 
-            // PendingMessage 是 struct，不能拿 null 判斷 —— CanSkip 已經保證佇列裡至少有一則
+            // 已經是最後一句、還在打字 → 直接打完（2026-11-27：最後一頁也要有 SKIP，不然它在打字中途「消失」）
+            if (pending.Count == 0)
+            {
+                dialogueBox.CompleteTyping();
+                return;
+            }
+
+            // PendingMessage 是 struct，不能拿 null 判斷 —— 上面已經確定佇列裡至少有一則
             PendingMessage last = pending.Dequeue();
             while (pending.Count > 0) last = pending.Dequeue();
 
