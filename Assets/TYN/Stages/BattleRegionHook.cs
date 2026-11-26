@@ -48,6 +48,9 @@ public class BattleRegionHook : MonoBehaviour
 
         Debug.Log($"[戰鬥地區] 背景 = {(background != null && background.sprite != null ? background.sprite.name : "（無）")}、" +
                   $"怪物池 = {(spawner != null && spawner.encounterPool != null ? spawner.encounterPool.name : "（無）")}");
+
+        // 研究中：怪物影子＋背景焦距模糊（Assets/TYN/Research/BattleLook，總開關在 Resources/BattleLookSettings）
+        EldritchMile.Research.BattleLookFx.Apply(this);
     }
 
     /// <summary>
