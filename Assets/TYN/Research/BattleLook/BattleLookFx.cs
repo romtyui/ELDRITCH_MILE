@@ -45,7 +45,8 @@ namespace EldritchMile.Research
         private BattleRegionHook hook;
 
         // 背景
-        private Sprite sourceSprite, blurredSprite;
+        private readonly Dictionary<Image, Sprite> bgSources = new Dictionary<Image, Sprite>();   // 每一層的原圖
+        private static readonly HashSet<Sprite> blurredSprites = new HashSet<Sprite>();
         private static readonly Dictionary<Sprite, Sprite> blurCache = new Dictionary<Sprite, Sprite>();
         private static Material blurMat;
 
@@ -71,35 +72,65 @@ namespace EldritchMile.Research
 
         private void ApplyBackground()
         {
-            Image bg = hook.background;
-            if (bg == null) return;
-
-            // BattleRegionHook 每次進戰鬥都會換上這一區的原圖；換上的若已經是我們的模糊版就不動
-            if (bg.sprite != null && bg.sprite != blurredSprite) sourceSprite = bg.sprite;
-            if (!settings.backgroundBlur || sourceSprite == null)
+            foreach (Image img in BackgroundLayers())
             {
-                if (sourceSprite != null) bg.sprite = sourceSprite;
-                return;
-            }
+                // BattleRegionHook 每次進戰鬥都會換上這一區的原圖；換上的若已經是我們的模糊版就不動
+                if (img.sprite != null && !blurredSprites.Contains(img.sprite)) bgSources[img] = img.sprite;
 
-            Sprite blurred;
-            if (!blurCache.TryGetValue(sourceSprite, out blurred) || blurred == null)
-            {
-                blurred = BakeBlur(sourceSprite, settings);
-                if (blurred == null) return;
-                blurCache[sourceSprite] = blurred;
+                Sprite src;
+                if (!bgSources.TryGetValue(img, out src) || src == null) continue;
+
+                if (!settings.backgroundBlur) { img.sprite = src; continue; }
+
+                Sprite blurred;
+                if (!blurCache.TryGetValue(src, out blurred) || blurred == null)
+                {
+                    blurred = BakeBlur(src, settings);
+                    if (blurred == null) continue;
+                    blurCache[src] = blurred;
+                    blurredSprites.Add(blurred);
+                }
+                img.sprite = blurred;
             }
-            blurredSprite = blurred;
-            bg.sprite = blurred;
         }
 
-        /// <summary>重烘目前這張背景（Play Mode 調參數後用；右鍵元件選單也可以）。</summary>
+        /// <summary>
+        /// 要模糊的背景層。**不只 hook.background 那一張** ——
+        /// 他的背景是「亮、暗」兩張疊在一起（Background ＝ 亮、Background (1) ＝ 暗），
+        /// 怪物的燈光顯現（PSBMonsterLightReveal）透過共用材質在光照到的地方溶出亮的那張。
+        /// 只糊一張的話，光照到和沒照到的地方清晰度會不一樣。
+        /// 認法：跟 background 同一層、同樣大小、有圖的 Image。
+        /// </summary>
+        private List<Image> BackgroundLayers()
+        {
+            var list = new List<Image>();
+            Image bg = hook != null ? hook.background : null;
+            if (bg == null) return list;
+            list.Add(bg);
+
+            Transform parent = bg.transform.parent;
+            if (parent == null) return list;
+            Vector2 size = bg.rectTransform.rect.size;
+            foreach (Transform t in parent)
+            {
+                if (t == bg.transform) continue;
+                Image img = t.GetComponent<Image>();
+                if (img == null || img.sprite == null) continue;
+                if ((img.rectTransform.rect.size - size).sqrMagnitude > 1f) continue;
+                list.Add(img);
+            }
+            return list;
+        }
+
+        /// <summary>重烘目前的背景（Play Mode 調參數後用；右鍵元件選單也可以）。</summary>
         [ContextMenu("重烘背景模糊")]
         public void RebakeBackground()
         {
-            if (sourceSprite != null) blurCache.Remove(sourceSprite);
-            blurredSprite = null;
-            if (hook != null && hook.background != null && sourceSprite != null) hook.background.sprite = sourceSprite;
+            foreach (var kv in bgSources)
+            {
+                blurCache.Remove(kv.Value);
+                if (kv.Key != null) kv.Key.sprite = kv.Value;
+            }
             ApplyBackground();
         }
 
@@ -302,8 +333,8 @@ namespace EldritchMile.Research
         public void Teardown()
         {
             DestroyShadow();
-            if (hook != null && hook.background != null && sourceSprite != null && hook.background.sprite == blurredSprite)
-                hook.background.sprite = sourceSprite;
+            foreach (var kv in bgSources)
+                if (kv.Key != null && blurredSprites.Contains(kv.Key.sprite)) kv.Key.sprite = kv.Value;
             enabled = false;
         }
 

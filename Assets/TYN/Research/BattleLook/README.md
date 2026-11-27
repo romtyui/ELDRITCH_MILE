@@ -32,6 +32,10 @@
 - 做法：進戰鬥時把背景圖烘一張「對焦帶清楚、上下越遠越糊」的版本換上去。
   只換**圖**，不換材質，因為他的背景掛著溶解材質（MAT_MonsterLightDissolve），換材質會壞。
   同一張圖只烘一次，有快取。
+- 背景其實是**亮、暗兩張疊在一起**：`Background`（亮）和 `Background (1)`（暗）。
+  怪物的燈光顯現（`PSBMonsterLightReveal`）會改共用材質 `MAT_MonsterLightDissolve` 的 `_FormBlend`／`_RevealLightIntensity`，
+  背景用的是同一份材質，所以也一起被溶出來。
+  兩張都要模糊，不然光照到和沒照到的地方清晰度會不一樣（2026-11-27 修正：第一版只糊了亮的那張）。
 - 參數：`Focus Y`（對焦高度）、`Focus Band`（清楚的範圍）、`Focus Falloff`（過渡距離）、
   `Max Blur`（最遠處的模糊程度）、`Blur Downsample`／`Iterations`（模糊強度）。
 - 調參數後要重進戰鬥，或在 BattleLookFx 元件上按右鍵選「重烘背景模糊」。
