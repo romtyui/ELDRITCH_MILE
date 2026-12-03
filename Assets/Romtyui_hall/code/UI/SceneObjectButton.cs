@@ -21,6 +21,7 @@ public class SceneObjectButton : MonoBehaviour, IPointerClickHandler, IPointerEn
 
     private bool isPointerInside;
 
+
     public void OnPointerClick(PointerEventData eventData)
     {
         if (!isActiveAndEnabled || !interactable) return;

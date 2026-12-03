@@ -119,8 +119,23 @@ public class CardDragUI : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        if (IsDragging)
+        if (IsDragging) return;
+
+        if (battleManager == null) battleManager = FindFirstObjectByType<BattleManager>();
+        if (cardViewUI == null) cardViewUI = GetComponent<CardViewUI>();
+
+        HandUIController handUI = battleManager != null ? battleManager.handUIController : GetComponentInParent<HandUIController>();
+
+        if (handUI != null && handUI.IsSelectingDiscard)
+        {
+            if (eventData.button != PointerEventData.InputButton.Left) return;
+
+            if (cardViewUI != null) handUI.TrySelectCardForDiscard(cardViewUI.CardInstance);
+
             return;
+        }
+
+        if (battleManager != null && battleManager.IsResolvingCard) return;
 
         IsDragging = true;
         tutorialGrabStarted = true;
@@ -143,10 +158,8 @@ public class CardDragUI : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
          * SingleEnemy 使用箭頭，
          * 不需要出牌線。
          */
-        if (useDirectDragMode)
-            ShowThresholdLine();
-        else
-            HideThresholdLine();
+        if (useDirectDragMode) ShowThresholdLine();
+        else HideThresholdLine();
 
         /*
          * 原本 HandFanLayout 功能保留。
@@ -160,8 +173,7 @@ public class CardDragUI : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
 
         rectTransform.SetAsLastSibling();
 
-        if (canvasGroup != null)
-            canvasGroup.blocksRaycasts = false;
+        if (canvasGroup != null) canvasGroup.blocksRaycasts = false;
 
         EnsureTargetArrow();
 
@@ -182,8 +194,7 @@ public class CardDragUI : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
             /*
              * 其他牌不需要箭頭。
              */
-            if (targetArrow != null)
-                targetArrow.Hide();
+            if (targetArrow != null) targetArrow.Hide();
         }
 
         /*

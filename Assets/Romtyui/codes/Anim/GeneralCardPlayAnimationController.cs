@@ -310,9 +310,12 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
         get { return animationRoot; }
     }
 
+
     // =========================================================
     // Intro From Release Position
     // =========================================================
+
+    public CardViewUI CurrentPlayedCard { get; private set; }
 
     public IEnumerator PlayIntroAtWorldPosition(CardViewUI cardView, Vector3 releaseWorldPosition)
     {
@@ -370,18 +373,17 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
 
     public IEnumerator PlayIntro(CardViewUI cardView)
     {
-        if (cardView == null)
-            yield break;
+        if (cardView == null) yield break;
 
         RectTransform cardRect = cardView.transform as RectTransform;
 
-        if (cardRect == null)
-            yield break;
+        if (cardRect == null) yield break;
+
+        CurrentPlayedCard = cardView;
 
         CanvasGroup canvasGroup = cardView.GetComponent<CanvasGroup>();
 
-        if (canvasGroup == null)
-            canvasGroup = cardView.gameObject.AddComponent<CanvasGroup>();
+        if (canvasGroup == null) canvasGroup = cardView.gameObject.AddComponent<CanvasGroup>();
 
         canvasGroup.alpha = 1f;
 
@@ -458,8 +460,7 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
         /*
          * 最後停留。
          */
-        if (holdDuration > 0f)
-            yield return new WaitForSecondsRealtime(holdDuration);
+        if (holdDuration > 0f) yield return new WaitForSecondsRealtime(holdDuration);
     }
 
     // =========================================================

@@ -7,7 +7,7 @@ public class RatioFlipTestUI : MonoBehaviour
     [Serializable]
     public class FlipBlock
     {
-        [Tooltip("顯示 A／B 圖片的 Image，請指定方塊底下的 Visual。")]
+        [Tooltip("顯示攻擊／防禦圖片的 Image，請指定方塊底下的 Visual。")]
         public Image image;
 
         [NonSerialized] public Vector3 originalScale;
@@ -20,21 +20,21 @@ public class RatioFlipTestUI : MonoBehaviour
     }
 
     [Header("滑條")]
-    [SerializeField, Tooltip("控制 B 類型方塊數量的滑條。")]
+    [SerializeField, Tooltip("控制藍色防禦牌（Sprite B）數量的滑條。程式會將 Direction 設為 Right To Left，往左增加防禦，往右增加攻擊。")]
     private Slider ratioSlider;
 
-    [SerializeField, Min(0), Tooltip("開啟畫面時，初始顯示 B 的方塊數量。")]
+    [SerializeField, Min(0), Tooltip("開啟畫面時，初始顯示的藍色防禦牌數量。")]
     private int initialBCount = 5;
 
     [Header("圖片")]
-    [SerializeField, Tooltip("A 類型使用的圖片。")]
+    [SerializeField, Tooltip("紅色攻擊牌使用的圖片。")]
     private Sprite spriteA;
 
-    [SerializeField, Tooltip("B 類型使用的圖片。")]
+    [SerializeField, Tooltip("藍色防禦牌使用的圖片。")]
     private Sprite spriteB;
 
     [Header("方塊順序")]
-    [SerializeField, Tooltip("依照轉換順序放入方塊。滑條為 3 時，前 3 個顯示 B，其餘顯示 A。")]
+    [SerializeField, Tooltip("從左下開始，沿左側向上，再經右側向下排列。滑條數值為 3 時，前 3 張顯示藍色防禦，其餘顯示紅色攻擊。")]
     private FlipBlock[] blocks = new FlipBlock[10];
 
     [Header("翻面動畫")]
@@ -61,6 +61,7 @@ public class RatioFlipTestUI : MonoBehaviour
 
         if (ratioSlider == null) return;
 
+        ratioSlider.direction = Slider.Direction.RightToLeft;
         ratioSlider.minValue = 0;
         ratioSlider.maxValue = blocks.Length;
         ratioSlider.wholeNumbers = true;
@@ -120,7 +121,7 @@ public class RatioFlipTestUI : MonoBehaviour
             else
             {
                 block.displayedB = block.flipToB;
-                block.image.sprite = block.displayedB ? spriteA : spriteB;
+                block.image.sprite = block.displayedB ? spriteB : spriteA;
                 widthRatio = Mathf.SmoothStep(0f, 1f, (progress - 0.5f) * 2f);
             }
 

@@ -72,22 +72,7 @@ public class DeckViewerBlur : MonoBehaviour
         temporarilyHidden = true;
         excludedGroup.alpha = 0f;
 
-        if (extraObjectsToHide != null)
-        {
-            for (int i = 0; i < extraObjectsToHide.Count; i++)
-            {
-                GameObject target = extraObjectsToHide[i];
-                if (target == null) continue;
-
-                CanvasGroup group = target.GetComponent<CanvasGroup>();
-                if (group == null) group = target.AddComponent<CanvasGroup>();
-                if (group == excludedGroup || extraHiddenGroups.Contains(group)) continue;
-
-                extraHiddenGroups.Add(group);
-                extraOriginalAlphas.Add(group.alpha);
-                group.alpha = 0f;
-            }
-        }
+        HideExtraObjects();
 
         captureRoutine = StartCoroutine(CaptureBackgroundRoutine(panelToExclude));
     }
@@ -113,12 +98,34 @@ public class DeckViewerBlur : MonoBehaviour
         currentPanel = null;
     }
 
+    private void HideExtraObjects()
+    {
+        if (extraObjectsToHide == null) return;
+
+        for (int i = 0; i < extraObjectsToHide.Count; i++)
+        {
+            GameObject target = extraObjectsToHide[i];
+            if (target == null) continue;
+
+            CanvasGroup group = target.GetComponent<CanvasGroup>();
+            if (group == null) group = target.AddComponent<CanvasGroup>();
+            if (group == excludedGroup || extraHiddenGroups.Contains(group)) continue;
+
+            extraHiddenGroups.Add(group);
+            extraOriginalAlphas.Add(group.alpha);
+            group.alpha = 0f;
+        }
+    }
+
     private IEnumerator CaptureAndOpen(GameObject targetPanel)
     {
+        HideExtraObjects();
+
         yield return new WaitForEndOfFrame();
 
         if (targetPanel == null || blurBackground == null)
         {
+            RestoreExcludedPanel();
             currentPanel = null;
             captureRoutine = null;
             yield break;
@@ -135,6 +142,7 @@ public class DeckViewerBlur : MonoBehaviour
         RenderTexture.ReleaseTemporary(screenshot);
 
         blurBackground.texture = capturedScreen;
+        RestoreExcludedPanel();
         targetPanel.SetActive(true);
         captureRoutine = null;
 
@@ -194,12 +202,10 @@ public class DeckViewerBlur : MonoBehaviour
         GameObject targetPanel = captureExcludedPanel != null ? captureExcludedPanel : gameObject;
         CaptureBackground(targetPanel);
     }
+
     private void OnDisable()
     {
-        if (!captureOnEnable) return;
-
         Debug.Log($"[DeckViewerBlur] {name}：OnDisable 清空背景。\n{System.Environment.StackTrace}", this);
-
 
         if (captureRoutine != null)
         {

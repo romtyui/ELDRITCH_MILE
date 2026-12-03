@@ -739,4 +739,63 @@ public class BattleDeck : MonoBehaviour
         Debug.Log($"[BattleDeck] 領取武器：{cardData.cardName}");
         return true;
     }
+
+    public bool TryDiscardCardFromHand(CardInstance card)
+    {
+        if (card == null || card.data == null) return false;
+        if (hand == null || !hand.Remove(card)) return false;
+
+        if (discardPile == null) discardPile = new List<CardInstance>();
+
+        discardPile.Add(card);
+        RefreshDebugView();
+
+        return true;
+    }
+
+    public bool TryTakeCardForPendingPlay(CardInstance card, out int originalHandIndex)
+    {
+        originalHandIndex = -1;
+
+        if (card == null || card.data == null || hand == null) return false;
+
+        originalHandIndex = hand.IndexOf(card);
+
+        if (originalHandIndex < 0) return false;
+
+        // 暫時離開手牌，但尚未進入棄牌堆、消耗堆，也不登記使用次數。
+        hand.RemoveAt(originalHandIndex);
+        RefreshDebugView();
+
+        return true;
+    }
+
+    public bool RestorePendingCardToHand(CardInstance card, int originalHandIndex)
+    {
+        if (card == null || card.data == null || hand == null) return false;
+        if (hand.Contains(card)) return true;
+        if (discardPile != null && discardPile.Contains(card)) return false;
+        if (exhaustPile != null && exhaustPile.Contains(card)) return false;
+        if (drawPile != null && drawPile.Contains(card)) return false;
+
+        hand.Insert(Mathf.Clamp(originalHandIndex, 0, hand.Count), card);
+        RefreshDebugView();
+
+        return true;
+    }
+
+    public bool CommitPendingCardPlay(CardInstance card, int originalHandIndex)
+    {
+        if (card == null || card.data == null || hand == null) return false;
+        if (hand.Contains(card)) return false;
+        if (discardPile != null && discardPile.Contains(card)) return false;
+        if (exhaustPile != null && exhaustPile.Contains(card)) return false;
+        if (drawPile != null && drawPile.Contains(card)) return false;
+
+        // 正式確定後，交回原本的出牌流程處理使用紀錄與棄牌／消耗規則。
+        hand.Insert(Mathf.Clamp(originalHandIndex, 0, hand.Count), card);
+        OnCardPlayed(card);
+
+        return true;
+    }
 }

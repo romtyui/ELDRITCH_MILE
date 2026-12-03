@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 
 public class HandFanLayout : MonoBehaviour
@@ -44,6 +45,47 @@ public class HandFanLayout : MonoBehaviour
     [Tooltip("啟用 Limit Hover Push Range 時，左右各最多推開幾張卡片。以 cards 清單的索引距離判斷，例如 2 表示左側最多 2 張、右側最多 2 張。")]
     public int hoverPushCardCount = 2;
 
+    [Header("Discard Selection Layout")]
+    [Tooltip("選擇棄牌時，整體手牌相對一般排列向上移動的距離。")]
+    public float discardSelectionLift = 160f;
+
+    [Min(0.01f)]
+    [Tooltip("選擇棄牌時，卡片間距相對一般排列的倍率。")]
+    public float discardSelectionSpacingMultiplier = 1.2f;
+
+    [Min(0.01f)]
+    [Tooltip("選擇棄牌時，卡片相對一般手牌的縮放倍率。")]
+    public float discardSelectionScaleMultiplier = 1.1f;
+
+    [Range(0f, 1f)]
+    [Tooltip("選擇棄牌時保留多少原本的弧度與旋轉。0 為水平直立排列。")]
+    public float discardSelectionFanMultiplier = 0.35f;
+
+    [Tooltip("選擇棄牌時，懸停卡片相對選牌排列中央高度再上移的距離。")]
+    public float discardSelectionHoverLift = 70f;
+
+    [Min(0.01f)]
+    [Tooltip("選牌排列、懸停與恢復排列的動畫時間。")]
+    public float discardSelectionLayoutDuration = 0.22f;
+
+    private bool discardSelectionMode;
+    private bool animateDiscardLayout;
+    private Coroutine discardLayoutCoroutine;
+    private RectTransform discardConfirmCard;
+
+    public bool IsDiscardLayoutAnimating => discardLayoutCoroutine != null;
+
+    private struct DiscardLayoutPose
+    {
+        public RectTransform card;
+        public Vector2 startPosition;
+        public Vector2 targetPosition;
+        public Vector3 startScale;
+        public Vector3 targetScale;
+        public Quaternion startRotation;
+        public Quaternion targetRotation;
+    }
+
     private CardHoverUI currentHoverCard;
     private CardHoverUI lockedCard;
 
@@ -77,7 +119,17 @@ public class HandFanLayout : MonoBehaviour
 
     public void RefreshLayout()
     {
-        if (cards == null || cards.Count == 0) return;
+        if (discardLayoutCoroutine != null)
+        {
+            StopCoroutine(discardLayoutCoroutine);
+            discardLayoutCoroutine = null;
+        }
+
+        if (cards == null || cards.Count == 0)
+        {
+            if (!discardSelectionMode) animateDiscardLayout = false;
+            return;
+        }
 
         CardHoverUI activeCard = lockedCard != null ? lockedCard : currentHoverCard;
 
@@ -85,28 +137,39 @@ public class HandFanLayout : MonoBehaviour
         float centerIndex = (count - 1) * 0.5f;
         int activeIndex = GetCardIndex(activeCard);
 
+        bool animate = isActiveAndEnabled && (discardSelectionMode || animateDiscardLayout);
+
+        float layoutSpacing = discardSelectionMode ? spacing * discardSelectionSpacingMultiplier : spacing;
+        float layoutCurve = discardSelectionMode ? curveHeight * discardSelectionFanMultiplier : curveHeight;
+        float layoutAngle = discardSelectionMode ? angleStep * discardSelectionFanMultiplier : angleStep;
+        float layoutYOffset = centerYOffset + (discardSelectionMode ? discardSelectionLift : 0f);
+        float layoutScaleMultiplier = discardSelectionMode ? discardSelectionScaleMultiplier : 1f;
+
+        List<DiscardLayoutPose> poses = new List<DiscardLayoutPose>();
+
         for (int i = 0; i < count; i++)
         {
             RectTransform card = cards[i];
+
             if (card == null) continue;
 
             float offsetFromCenter = i - centerIndex;
 
-            float x = offsetFromCenter * spacing;
-            float y = -(offsetFromCenter * offsetFromCenter) * curveHeight / 10f + centerYOffset;
-            float zRotation = -offsetFromCenter * angleStep;
+            float x = offsetFromCenter * layoutSpacing;
+            float y = -(offsetFromCenter * offsetFromCenter) * layoutCurve / 10f + layoutYOffset;
+            float zRotation = -offsetFromCenter * layoutAngle;
 
             CardHoverUI hover = card.GetComponent<CardHoverUI>();
             bool isActive = activeCard != null && hover == activeCard;
 
             Vector2 targetPos = new Vector2(x, y);
-            Vector3 targetScale = new Vector3(normalScale.x, normalScale.y, 1f);
+            Vector3 targetScale = new Vector3(normalScale.x * layoutScaleMultiplier, normalScale.y * layoutScaleMultiplier, 1f);
             Quaternion targetRot = Quaternion.Euler(0f, 0f, zRotation);
 
             if (isActive)
             {
-                targetPos.y = hoverTargetY;
-                targetScale = new Vector3(normalScale.x * hoverScale, normalScale.y * hoverScale, 1f);
+                targetPos.y = discardSelectionMode ? layoutYOffset + discardSelectionHoverLift : hoverTargetY;
+                targetScale = new Vector3(normalScale.x * layoutScaleMultiplier * hoverScale, normalScale.y * layoutScaleMultiplier * hoverScale, 1f);
                 targetRot = Quaternion.identity;
                 card.SetAsLastSibling();
             }
@@ -116,10 +179,122 @@ public class HandFanLayout : MonoBehaviour
                 card.SetSiblingIndex(i);
             }
 
-            card.anchoredPosition = targetPos;
-            card.localScale = targetScale;
-            card.localRotation = targetRot;
+            if (card == discardConfirmCard) continue;
+
+            if (animate)
+            {
+                DiscardLayoutPose pose = new DiscardLayoutPose
+                {
+                    card = card,
+                    startPosition = card.anchoredPosition,
+                    targetPosition = targetPos,
+                    startScale = card.localScale,
+                    targetScale = targetScale,
+                    startRotation = card.localRotation,
+                    targetRotation = targetRot
+                };
+
+                poses.Add(pose);
+            }
+            else
+            {
+                card.anchoredPosition = targetPos;
+                card.localScale = targetScale;
+                card.localRotation = targetRot;
+            }
         }
+
+        if (discardSelectionMode && activeIndex >= 0 && activeIndex < cards.Count && cards[activeIndex] != null)
+        {
+            cards[activeIndex].SetAsLastSibling();
+        }
+
+        if (discardConfirmCard != null) discardConfirmCard.SetAsLastSibling();
+
+        if (animate && poses.Count > 0)
+        {
+            discardLayoutCoroutine = StartCoroutine(AnimateDiscardLayoutRoutine(poses));
+        }
+        else if (!discardSelectionMode)
+        {
+            animateDiscardLayout = false;
+        }
+    }
+
+    private IEnumerator AnimateDiscardLayoutRoutine(List<DiscardLayoutPose> poses)
+    {
+        float duration = Mathf.Max(0.01f, discardSelectionLayoutDuration);
+        float timer = 0f;
+
+        while (timer < duration)
+        {
+            timer += Time.unscaledDeltaTime;
+
+            float t = Mathf.Clamp01(timer / duration);
+            float smoothT = t * t * (3f - 2f * t);
+
+            for (int i = 0; i < poses.Count; i++)
+            {
+                DiscardLayoutPose pose = poses[i];
+
+                if (pose.card == null || pose.card == discardConfirmCard) continue;
+                if (!cards.Contains(pose.card)) continue;
+
+                pose.card.anchoredPosition = Vector2.Lerp(pose.startPosition, pose.targetPosition, smoothT);
+                pose.card.localScale = Vector3.Lerp(pose.startScale, pose.targetScale, smoothT);
+                pose.card.localRotation = Quaternion.Slerp(pose.startRotation, pose.targetRotation, smoothT);
+            }
+
+            yield return null;
+        }
+
+        for (int i = 0; i < poses.Count; i++)
+        {
+            DiscardLayoutPose pose = poses[i];
+
+            if (pose.card == null || pose.card == discardConfirmCard) continue;
+            if (!cards.Contains(pose.card)) continue;
+
+            pose.card.anchoredPosition = pose.targetPosition;
+            pose.card.localScale = pose.targetScale;
+            pose.card.localRotation = pose.targetRotation;
+        }
+
+        discardLayoutCoroutine = null;
+
+        if (!discardSelectionMode) animateDiscardLayout = false;
+    }
+
+    public void SetDiscardSelectionMode(bool enabled)
+    {
+        discardSelectionMode = enabled;
+        animateDiscardLayout = true;
+        currentHoverCard = null;
+        lockedCard = null;
+
+        RefreshLayout();
+    }
+
+    public void SetDiscardConfirmCard(RectTransform card)
+    {
+        discardConfirmCard = card;
+    }
+
+    public void ResetDiscardSelectionLayout()
+    {
+        if (discardLayoutCoroutine != null)
+        {
+            StopCoroutine(discardLayoutCoroutine);
+            discardLayoutCoroutine = null;
+        }
+
+        discardSelectionMode = false;
+        animateDiscardLayout = false;
+        discardConfirmCard = null;
+        currentHoverCard = null;
+        lockedCard = null;
+
+        RefreshLayout();
     }
 
     private int GetCardIndex(CardHoverUI activeCard)

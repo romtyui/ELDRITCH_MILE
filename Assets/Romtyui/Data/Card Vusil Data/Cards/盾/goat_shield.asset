@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CardData
   cardId: goat_shield
   cardName: goat_shield
-  description: "\u7372\u5F97 {shieldBlock} \u9EDE\u8B77\u76FE\n({baseBlock} + {usedEggCount}(\u5DF2\u4F7F\u7528\u5375\u6B21\u6578)) "
+  description: "\u7372\u5F971\u5F35\u3010\u7F8A\u7F94\u3011\u3002\n\u672C\u56DE\u5408\u5167\u6BCF\u4F7F\u75281\u5F35\u3010\u7F8A\u7F94\u3011\uFF0C\u7372\u5F971\u5C64\u3010\u8B77\u76FE\u3011\u3002(\u5171
+    {shieldBlock}\u5C64 )"
   visualData: {fileID: 11400000, guid: b1e4d3c5570e4d9439e7ba5538295063, type: 2}
   cardType: 1
   rarity: 0
@@ -30,3 +31,4 @@ MonoBehaviour:
   effects:
   - {fileID: 11400000, guid: 3d510e2e827d87c498b9693468a0a9fa, type: 2}
   - {fileID: 11400000, guid: 144e6b3118cd63a43acac2b553d92499, type: 2}
+  hitEffect: {fileID: 0}

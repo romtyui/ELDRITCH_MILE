@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CardData
   cardId: human_crossbow
   cardName: human_crossbow
-  description: "\u5C0D \u96A8\u6A5F\u6575\u4EBA \u9020\u6210 {damage} \u9EDE \u50B7\u5BB3
-    3\u6B21"
+  description: "\u5C0D\u96A8\u6A5F\u55AE\u9AD4\u9020\u62103\u6B21{damage}\u9EDE\u50B7\u5BB3\u3002"
   visualData: {fileID: 11400000, guid: efccfe54c44344c459d1a7f66e9116da, type: 2}
   cardType: 0
   rarity: 0
@@ -30,3 +29,4 @@ MonoBehaviour:
   godCardAnimation: {fileID: 0}
   effects:
   - {fileID: 11400000, guid: 22aad712da0de044c97f638ece8a80c2, type: 2}
+  hitEffect: {fileID: 0}

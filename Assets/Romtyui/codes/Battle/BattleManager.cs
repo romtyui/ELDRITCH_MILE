@@ -95,6 +95,16 @@ public class BattleManager : MonoBehaviour
 
     private bool isResolvingCard;
 
+    public bool IsResolvingCard => isResolvingCard;
+
+    private CardInstance pendingCancelableCard;
+    private BattleUnit pendingCancelableTarget;
+    private int pendingCancelableHandIndex = -1;
+    private bool pendingCancelableCommitted;
+
+    public bool IsPendingCardPlayCanceled { get; private set; }
+    public bool CanCancelPendingCardPlay => isResolvingCard && pendingCancelableCard != null && !pendingCancelableCommitted && !IsPendingCardPlayCanceled;
+
     /*
      * 玩家回合的抽牌、回合提示等流程全部完成，
      * 正式可以開始操作時發送。
@@ -794,7 +804,6 @@ public class BattleManager : MonoBehaviour
             return false;
         }
 
-
         BattleUnit finalTarget = ResolveTarget(card.data.targetType, target);
 
         if (card.data.targetType == TargetType.SingleEnemy && finalTarget == null)
@@ -833,10 +842,180 @@ public class BattleManager : MonoBehaviour
             return false;
         }
 
-        StartCoroutine(PlayCardRoutine(card, finalTarget, playedCardView, releaseWorldPosition));
+        int exchangeEffectIndex = GetCancelableExchangeEffectIndex(card);
+
+        if (exchangeEffectIndex >= 0)
+        {
+            if (!CanStartCancelableExchange(playedCardView))
+            {
+                Debug.LogWarning("[TryPlayCard] 可取消換手所需的展示或手牌參考尚未設定完整。");
+                return false;
+            }
+
+            StartCoroutine(PlayCancelableExchangeCardRoutine(card, finalTarget, playedCardView, releaseWorldPosition, exchangeEffectIndex));
+        }
+        else
+        {
+            StartCoroutine(PlayCardRoutine(card, finalTarget, playedCardView, releaseWorldPosition));
+        }
+
         return true;
     }
-    private IEnumerator PlayCardRoutine( CardInstance card,BattleUnit finalTarget, CardViewUI playedCardView,  Vector3? releaseWorldPosition)
+
+    private IEnumerator PlayCancelableExchangeCardRoutine(CardInstance card, BattleUnit finalTarget, CardViewUI playedCardView, Vector3? releaseWorldPosition, int exchangeEffectIndex)
+    {
+        isResolvingCard = true;
+
+        pendingCancelableCard = card;
+        pendingCancelableTarget = finalTarget;
+        pendingCancelableHandIndex = -1;
+        pendingCancelableCommitted = false;
+        IsPendingCardPlayCanceled = false;
+
+        HandUIController handUI = handUIController;
+        BattleDeck deck = playerDeck;
+
+        bool cardTaken = false;
+        bool canceledViewReturned = false;
+
+        handUI.PendingCardPlayOwner = this;
+
+        try
+        {
+            if (!deck.TryTakeCardForPendingPlay(card, out pendingCancelableHandIndex))
+            {
+                Debug.LogWarning("[BattleManager] 無法暫存準備出牌的卡片。");
+                yield break;
+            }
+
+            cardTaken = true;
+
+            // 先播放原本的一般出牌動畫，尚未扣費與登記正式出牌。
+            handUI.DetachCardViewForPlay(card, generalCardPlayAnimationController.AnimationRoot);
+
+            if (card.data.targetType == TargetType.SingleEnemy)
+            {
+                yield return generalCardPlayAnimationController.PlayIntro(playedCardView);
+            }
+            else if (releaseWorldPosition.HasValue)
+            {
+                yield return generalCardPlayAnimationController.PlayIntroAtWorldPosition(playedCardView, releaseWorldPosition.Value);
+            }
+            else
+            {
+                yield return generalCardPlayAnimationController.PlayIntro(playedCardView);
+            }
+
+            handUI.RefreshHandUI();
+
+            CardResolveContext context = new CardResolveContext(playerUnit, finalTarget, card, this);
+            CardEffectData exchangeEffect = card.data.effects[exchangeEffectIndex];
+
+            // 換手效果會開啟黑底展示，等待玩家確定或取消。
+            yield return exchangeEffect.ExecuteRoutine(context);
+
+            if (!pendingCancelableCommitted && !IsPendingCardPlayCanceled)
+            {
+                if (!handUI.isActiveAndEnabled || currentPhase != BattlePhase.PlayerTurn)
+                {
+                    RequestCancelPendingCardPlay();
+                }
+                else
+                {
+                    // 沒有其他手牌可換時，沿用原本跳過換手、繼續出牌的規則。
+                    TryCommitPendingCardPlay();
+                }
+            }
+
+            if (IsPendingCardPlayCanceled || !pendingCancelableCommitted)
+            {
+                if (handUI.exchangePresentation != null) handUI.exchangePresentation.EndImmediate();
+
+                deck.RestorePendingCardToHand(card, pendingCancelableHandIndex);
+                cardTaken = false;
+
+                yield return handUI.ReturnCanceledPlayedCardRoutine(card, playedCardView, pendingCancelableHandIndex);
+
+                canceledViewReturned = true;
+
+                Debug.Log($"取消出牌: {card.data.cardName}");
+
+                yield break;
+            }
+
+            // 正式確定並完成換手後，才播放攻擊命中特效與後續效果。
+            if (card.data.hitEffect != null && cardHitEffectController != null)
+            {
+                yield return cardHitEffectController.PlayOnTarget(card.data.hitEffect, finalTarget);
+            }
+
+            for (int i = exchangeEffectIndex + 1; i < card.data.effects.Count; i++)
+            {
+                CardEffectData effect = card.data.effects[i];
+
+                if (effect == null) continue;
+
+                if (effect is TransformRandomCardByPoolEffectData transformEffect)
+                {
+                    yield return ResolveTransformCardEffect(transformEffect, context, playedCardView);
+                }
+                else
+                {
+                    yield return effect.ExecuteRoutine(context);
+                }
+            }
+
+            // 完成出牌後，保留原本的一般卡 Outro。
+            if (playedCardView != null)
+            {
+                if (generalCardPlayAnimationController != null)
+                {
+                    yield return generalCardPlayAnimationController.PlayOutro(playedCardView);
+                }
+
+                if (playedCardView != null) Destroy(playedCardView.gameObject);
+            }
+
+            RefreshPlayerBarsUI();
+            RefreshStatusUI();
+
+            // 正式完成出牌，才觸發遺物與成功出牌訊號。
+            TriggerRelics(RelicsTriggerType.CardPlayed, card);
+            RequestCheckBattleEnd();
+
+            TutorialEventBus.Raise(BattleTutorialSignals.CardPlayed);
+            TutorialEventBus.Raise("Battle_CardPlayed");
+        }
+        finally
+        {
+            if (!pendingCancelableCommitted)
+            {
+                if (handUI != null && handUI.exchangePresentation != null) handUI.exchangePresentation.EndImmediate();
+
+                if (cardTaken && deck != null) deck.RestorePendingCardToHand(card, pendingCancelableHandIndex);
+
+                // 流程意外中止時，以重新建立手牌介面確保原卡不會遺失。
+                if (!canceledViewReturned)
+                {
+                    if (playedCardView != null) Destroy(playedCardView.gameObject);
+                    if (handUI != null && handUI.isActiveAndEnabled) handUI.RefreshHandUI();
+                }
+            }
+
+            if (handUI != null && handUI.PendingCardPlayOwner == this) handUI.PendingCardPlayOwner = null;
+
+            pendingCancelableCard = null;
+            pendingCancelableTarget = null;
+            pendingCancelableHandIndex = -1;
+            pendingCancelableCommitted = false;
+            IsPendingCardPlayCanceled = false;
+
+            isResolvingCard = false;
+        }
+    }
+
+
+    private IEnumerator PlayCardRoutine(CardInstance card, BattleUnit finalTarget, CardViewUI playedCardView, Vector3? releaseWorldPosition)
     {
         /*
          * =========================================================
@@ -852,8 +1031,6 @@ public class BattleManager : MonoBehaviour
             yield break;
         }
 
-
-
         /*
          * =========================================================
          * 扣除卡牌費用
@@ -864,15 +1041,13 @@ public class BattleManager : MonoBehaviour
 
         RefreshPlayerBarsUI();
 
-
         /*
          * =========================================================
          * 判斷是不是神牌 / 轉化牌
          * =========================================================
          */
 
-        bool isTransformCard =  HasTransformEffect(card);
-
+        bool isTransformCard = HasTransformEffect(card);
 
         /*
          * =========================================================
@@ -888,8 +1063,7 @@ public class BattleManager : MonoBehaviour
          * =========================================================
          */
 
-        if (playedCardView != null &&
-            handUIController != null)
+        if (playedCardView != null && handUIController != null)
         {
             Transform parent = null;
             bool keepGodCardInSourceCanvas = false;
@@ -905,19 +1079,16 @@ public class BattleManager : MonoBehaviour
             {
                 GodCardAnimationData animationData = null;
 
-                if (card != null &&
-                    card.data != null)
+                if (card != null && card.data != null)
                 {
-                    animationData =
-                        card.data.godCardAnimation;
+                    animationData = card.data.godCardAnimation;
                 }
-
 
                 /*
                  * 有神牌專屬污染動畫。
                  */
-                if (animationData != null &&
-                    godCardCorruptionAnimationController != null)
+
+                if (animationData != null && godCardCorruptionAnimationController != null)
                 {
                     // 神牌先留在原 Canvas，移動與震動完成後才交給 Card Root。
                     parent = playedCardView.transform.parent;
@@ -928,16 +1099,12 @@ public class BattleManager : MonoBehaviour
                  * 沒有專屬神牌動畫，
                  * 使用原本的轉化動畫 Root。
                  */
-                else if (
-                    transformAnimationController != null
-                )
+
+                else if (transformAnimationController != null)
                 {
-                    parent =
-                        transformAnimationController
-                            .AnimationRoot;
+                    parent = transformAnimationController.AnimationRoot;
                 }
             }
-
 
             /*
              * -----------------------------------------------------
@@ -949,12 +1116,9 @@ public class BattleManager : MonoBehaviour
             {
                 if (generalCardPlayAnimationController != null)
                 {
-                    parent =
-                        generalCardPlayAnimationController
-                            .AnimationRoot;
+                    parent = generalCardPlayAnimationController.AnimationRoot;
                 }
             }
-
 
             /*
              * -----------------------------------------------------
@@ -964,13 +1128,13 @@ public class BattleManager : MonoBehaviour
              */
 
             handUIController.DetachCardViewForPlay(card, parent);
+
             if (keepGodCardInSourceCanvas && playedCardView != null)
             {
                 playedCardView.transform.localScale = scaleBeforeDetach;
                 Debug.Log($"[GodCardAnimation] Detach 後 Parent = {playedCardView.transform.parent?.name}，localScale = {playedCardView.transform.localScale}");
             }
         }
-
 
         /*
          * =========================================================
@@ -987,11 +1151,7 @@ public class BattleManager : MonoBehaviour
             playerDeck.OnCardPlayed(card);
         }
 
-
-        Debug.Log(
-            $"打出卡牌: {card.data.cardName}"
-        );
-
+        Debug.Log($"打出卡牌: {card.data.cardName}");
 
         /*
          * =========================================================
@@ -1015,6 +1175,7 @@ public class BattleManager : MonoBehaviour
              * SingleEnemy：
              * 完全照舊，使用 Inspector 固定的 playedCardPosition。
              */
+
             if (card.data.targetType == TargetType.SingleEnemy)
             {
                 yield return generalCardPlayAnimationController.PlayIntro(playedCardView);
@@ -1024,12 +1185,10 @@ public class BattleManager : MonoBehaviour
              * Direct Drag：
              * 使用玩家放開牌時的位置。
              */
+
             else if (releaseWorldPosition.HasValue)
             {
-                yield return generalCardPlayAnimationController.PlayIntroAtWorldPosition(
-                    playedCardView,
-                    releaseWorldPosition.Value
-                );
+                yield return generalCardPlayAnimationController.PlayIntroAtWorldPosition(playedCardView, releaseWorldPosition.Value);
             }
 
             /*
@@ -1038,12 +1197,12 @@ public class BattleManager : MonoBehaviour
              * 沒有 Release Position，
              * 就照原本固定位置。
              */
+
             else
             {
                 yield return generalCardPlayAnimationController.PlayIntro(playedCardView);
             }
         }
-
 
         /*
          * =========================================================
@@ -1064,21 +1223,21 @@ public class BattleManager : MonoBehaviour
             RefreshHandUI();
         }
 
-
         /*
          * =========================================================
          * 卡牌 Effects 結算
          * =========================================================
          */
 
-
         /*
          * ---------------------------------------------------------
          * AllEnemies
          * ---------------------------------------------------------
          *
-         * 每一隻存活敵人
-         * 都完整執行這張卡的 Effects。
+         * 依照 Effects 清單順序結算。
+         *
+         * 自身與整張卡的效果只執行一次。
+         * 對敵人的效果則對每隻存活敵人執行。
          * ---------------------------------------------------------
          */
 
@@ -1098,19 +1257,14 @@ public class BattleManager : MonoBehaviour
             if (card.data.hitEffect != null && cardHitEffectController != null)
             {
                 bool hitSoundPlayed = false;
+
                 for (int effectTargetIndex = 0; effectTargetIndex < aliveEnemies.Count; effectTargetIndex++)
                 {
                     EnemyUnit effectTarget = aliveEnemies[effectTargetIndex];
 
-                    if (effectTarget == null)
-                        continue;
-
-                    if (!effectTarget.gameObject.activeInHierarchy)
-                        continue;
-
-                    if (effectTarget.currentHp <= 0)
-                        continue;
-
+                    if (effectTarget == null) continue;
+                    if (!effectTarget.gameObject.activeInHierarchy) continue;
+                    if (effectTarget.currentHp <= 0) continue;
 
                     /*
                      * 第一個有效敵人播放：
@@ -1121,81 +1275,67 @@ public class BattleManager : MonoBehaviour
                      *
                      * VFX
                      */
-                    cardHitEffectController.SpawnEffectOnTarget(
-                        card.data.hitEffect,
-                        effectTarget,
-                        !hitSoundPlayed
-                    );
 
+                    cardHitEffectController.SpawnEffectOnTarget(card.data.hitEffect, effectTarget, !hitSoundPlayed);
 
                     hitSoundPlayed = true;
                 }
-
 
                 /*
                  * 所有 VFX 都生成後，
                  * 統一等待命中時間。
                  */
-                yield return
-                    cardHitEffectController.WaitForImpact(
-                        card.data.hitEffect
-                    );
+
+                yield return cardHitEffectController.WaitForImpact(card.data.hitEffect);
             }
-            for (
-                int enemyIndex = 0;
-                enemyIndex < aliveEnemies.Count;
-                enemyIndex++
-            )
+
+            /*
+             * 自身與整張卡的效果不綁定敵人。
+             * ApplyStatusEffectData 的 Source 模式會自行取得出牌者。
+             */
+
+            CardResolveContext onceContext = new CardResolveContext(playerUnit, null, card, this);
+
+            /*
+             * 先取出效果，再依效果類型決定執行範圍。
+             *
+             * 例如：
+             * 先獲得力量 → 再對所有敵人造成傷害。
+             *
+             * 不會因為敵人數量增加而重複獲得力量、護盾或反擊。
+             */
+
+            for (int effectIndex = 0; effectIndex < card.data.effects.Count; effectIndex++)
             {
-                EnemyUnit enemy =
-                    aliveEnemies[enemyIndex];
+                CardEffectData effect = card.data.effects[effectIndex];
 
+                if (effect == null) continue;
 
-                if (enemy == null)
+                if (ShouldExecuteOnceForAllEnemies(effect))
+                {
+                    yield return effect.ExecuteRoutine(onceContext);
                     continue;
-
-                if (!enemy.gameObject.activeInHierarchy)
-                    continue;
-
-                if (enemy.currentHp <= 0)
-                    continue;
-
-
-                CardResolveContext enemyContext =
-                    new CardResolveContext(
-                        playerUnit,
-                        enemy,
-                        card,
-                        this
-                    );
-
+                }
 
                 /*
-                 * 這隻敵人完整執行一次
-                 * 卡牌全部 Effects。
+                 * 對敵人的效果逐個結算。
+                 * 每項效果執行前重新確認敵人是否仍存活及啟用。
                  */
 
-                for (
-                    int effectIndex = 0;
-                    effectIndex < card.data.effects.Count;
-                    effectIndex++
-                )
+                for (int enemyIndex = 0; enemyIndex < aliveEnemies.Count; enemyIndex++)
                 {
-                    CardEffectData effect =
-                        card.data.effects[effectIndex];
+                    EnemyUnit enemy = aliveEnemies[enemyIndex];
 
+                    if (enemy == null) continue;
+                    if (!enemy.gameObject.activeInHierarchy) continue;
+                    if (enemy.currentHp <= 0) continue;
 
-                    if (effect == null)
-                        continue;
+                    CardResolveContext enemyContext = new CardResolveContext(playerUnit, enemy, card, this);
 
-
-                    effect.Execute(
-                        enemyContext
-                    );
+                    yield return effect.ExecuteRoutine(enemyContext);
                 }
             }
         }
-
 
         /*
          * ---------------------------------------------------------
@@ -1221,55 +1361,29 @@ public class BattleManager : MonoBehaviour
              * =========================================================
              */
 
-            if (card.data.hitEffect != null &&
-                cardHitEffectController != null)
+            if (card.data.hitEffect != null && cardHitEffectController != null)
             {
                 if (card.data.targetType == TargetType.None)
                 {
-                    yield return
-                        cardHitEffectController.PlayAtCenter(
-                            card.data.hitEffect
-                        );
+                    yield return cardHitEffectController.PlayAtCenter(card.data.hitEffect);
                 }
-                else if (
-                    card.data.targetType == TargetType.SingleEnemy ||
-                    card.data.targetType == TargetType.RandomEnemy ||
-                    card.data.targetType == TargetType.Self
-                )
+                else if (card.data.targetType == TargetType.SingleEnemy || card.data.targetType == TargetType.RandomEnemy || card.data.targetType == TargetType.Self)
                 {
-                    yield return
-                        cardHitEffectController.PlayOnTarget(
-                            card.data.hitEffect,
-                            finalTarget
-                        );
+                    yield return cardHitEffectController.PlayOnTarget(card.data.hitEffect, finalTarget);
                 }
             }
 
             /*
              * 原本 CardResolveContext 保留。
              */
-            CardResolveContext context =
-                new CardResolveContext(
-                    playerUnit,
-                    finalTarget,
-                    card,
-                    this
-                );
 
+            CardResolveContext context = new CardResolveContext(playerUnit, finalTarget, card, this);
 
-            for (
-                int i = 0;
-                i < card.data.effects.Count;
-                i++
-            )
+            for (int i = 0; i < card.data.effects.Count; i++)
             {
-                CardEffectData effect =
-                    card.data.effects[i];
+                CardEffectData effect = card.data.effects[i];
 
-
-                if (effect == null)
-                    continue;
-
+                if (effect == null) continue;
 
                 /*
                  * -------------------------------------------------
@@ -1280,20 +1394,10 @@ public class BattleManager : MonoBehaviour
                  * -------------------------------------------------
                  */
 
-                if (
-                    effect is
-                    TransformRandomCardByPoolEffectData
-                        transformEffect
-                )
+                if (effect is TransformRandomCardByPoolEffectData transformEffect)
                 {
-                    yield return
-                        ResolveTransformCardEffect(
-                            transformEffect,
-                            context,
-                            playedCardView
-                        );
+                    yield return ResolveTransformCardEffect(transformEffect, context, playedCardView);
                 }
-
 
                 /*
                  * -------------------------------------------------
@@ -1303,13 +1407,10 @@ public class BattleManager : MonoBehaviour
 
                 else
                 {
-                    effect.Execute(
-                        context
-                    );
+                    yield return effect.ExecuteRoutine(context);
                 }
             }
         }
-
 
         /*
          * =========================================================
@@ -1327,22 +1428,16 @@ public class BattleManager : MonoBehaviour
          * =========================================================
          */
 
-        if (!isTransformCard &&
-            playedCardView != null)
+        if (!isTransformCard && playedCardView != null)
         {
             /*
              * 有一般卡動畫 Controller。
              */
-            if (
-                generalCardPlayAnimationController != null
-            )
-            {
-                yield return
-                    generalCardPlayAnimationController.PlayOutro(
-                        playedCardView
-                    );
-            }
 
+            if (generalCardPlayAnimationController != null)
+            {
+                yield return generalCardPlayAnimationController.PlayOutro(playedCardView);
+            }
 
             /*
              * 原本 Destroy 功能保留。
@@ -1350,14 +1445,12 @@ public class BattleManager : MonoBehaviour
              * 只是從「直接 Destroy」
              * 改成「Outro 播完再 Destroy」。
              */
+
             if (playedCardView != null)
             {
-                Destroy(
-                    playedCardView.gameObject
-                );
+                Destroy(playedCardView.gameObject);
             }
         }
-
 
         /*
          * =========================================================
@@ -1369,7 +1462,6 @@ public class BattleManager : MonoBehaviour
 
         RefreshStatusUI();
 
-
         // =========================================================
         // Relics：Card Played
         //
@@ -1377,8 +1469,7 @@ public class BattleManager : MonoBehaviour
         // 才算真正的 CardPlayed。
         // =========================================================
 
-        TriggerRelics( RelicsTriggerType.CardPlayed, card);
-
+        TriggerRelics(RelicsTriggerType.CardPlayed, card);
 
         /*
          * =========================================================
@@ -1387,7 +1478,6 @@ public class BattleManager : MonoBehaviour
          */
 
         RequestCheckBattleEnd();
-
 
         /*
          * =========================================================
@@ -1401,7 +1491,6 @@ public class BattleManager : MonoBehaviour
         TutorialEventBus.Raise(BattleTutorialSignals.CardPlayed);
 
         TutorialEventBus.Raise("Battle_CardPlayed");
-
 
         /*
          * =========================================================
@@ -1419,7 +1508,6 @@ public class BattleManager : MonoBehaviour
          */
 
         isResolvingCard = false;
-
 
         yield break;
     }
@@ -2018,5 +2106,110 @@ public class BattleManager : MonoBehaviour
             return 0;
 
         return playerDeck.CountTokenInHand(tokenId);
+    }
+
+
+
+    private bool ShouldExecuteOnceForAllEnemies(CardEffectData effect)
+    {
+        if (effect == null) return false;
+
+        // 對自己施加狀態只執行一次，對敵人施加狀態則逐個執行。
+        if (effect is ApplyStatusEffectData statusEffect) return statusEffect.applyTarget == ApplyStatusTargetMode.Source;
+
+        // 自身獲得的效果只執行一次。
+        if (effect is GainBlockEffectData) return true;
+        if (effect is GrantCounterEffectData) return true;
+        if (effect is UsedTokenScaledBlockEffectData) return true;
+
+        // 修改這張卡後續傷害數值的效果只執行一次。
+        if (effect is UsedTokenScaledDamageEffectData) return true;
+
+        // 對整份手牌或牌組操作的效果只執行一次。
+        if (effect is GrantIgnoreBlockToHandCardsEffectData) return true;
+        if (effect is GrantBreakBlockToHandCardsEffectData) return true;
+        if (effect is TransformRandomCardByPoolEffectData) return true;
+        if (effect is ExchangeHandEffectData) return true;
+
+        // 其他效果保留逐個敵人執行的方式。
+        return false;
+    }
+
+    private int GetCancelableExchangeEffectIndex(CardInstance card)
+    {
+        if (card == null || card.data == null || card.data.effects == null) return -1;
+        if (card.data.targetType != TargetType.SingleEnemy && card.data.targetType != TargetType.RandomEnemy) return -1;
+        if (HasTransformEffect(card)) return -1;
+
+        for (int i = 0; i < card.data.effects.Count; i++)
+        {
+            CardEffectData effect = card.data.effects[i];
+
+            if (effect == null) continue;
+
+            return effect is ExchangeHandEffectData ? i : -1;
+        }
+
+        return -1;
+    }
+
+    private bool CanStartCancelableExchange(CardViewUI playedCardView)
+    {
+        if (playerDeck == null || handUIController == null || playedCardView == null || generalCardPlayAnimationController == null) return false;
+        if (!handUIController.isActiveAndEnabled || handUIController.battleDeck != playerDeck) return false;
+        if (handUIController.cardPrefab == null || handUIController.handRoot == null || handUIController.handFanLayout == null) return false;
+        if (handUIController.discardAnimationRoot == null || handUIController.discardTargetPoint == null) return false;
+
+        ExchangePresentationUI presentation = handUIController.exchangePresentation;
+
+        if (presentation == null || !presentation.isActiveAndEnabled || presentation.IsRunning) return false;
+        if (presentation.overlayRoot == null || presentation.overlayCanvas == null || presentation.blackBackground == null) return false;
+        if (presentation.cardDisplayRoot == null || presentation.sourceCardPoint == null || presentation.exchangeCardPoint == null || presentation.confirmButton == null) return false;
+        if (handUIController.discardAnimationRoot == presentation.cardDisplayRoot) return false;
+        if (presentation.cardDisplayRoot.IsChildOf(handUIController.discardAnimationRoot)) return false;
+
+        return true;
+    }
+
+    public void RequestCancelPendingCardPlay()
+    {
+        if (!CanCancelPendingCardPlay) return;
+
+        IsPendingCardPlayCanceled = true;
+    }
+
+    public bool TryCommitPendingCardPlay()
+    {
+        if (IsPendingCardPlayCanceled) return false;
+        if (pendingCancelableCommitted) return true;
+        if (pendingCancelableCard == null || playerDeck == null) return false;
+
+        if (currentPhase != BattlePhase.PlayerTurn || playerUnit == null || playerUnit.currentHp <= 0 || !CanPayCardCost(pendingCancelableCard.currentCost))
+        {
+            RequestCancelPendingCardPlay();
+            return false;
+        }
+
+        if (pendingCancelableTarget == null || !pendingCancelableTarget.gameObject.activeInHierarchy || pendingCancelableTarget.currentHp <= 0)
+        {
+            RequestCancelPendingCardPlay();
+            return false;
+        }
+
+        if (!playerDeck.CommitPendingCardPlay(pendingCancelableCard, pendingCancelableHandIndex))
+        {
+            RequestCancelPendingCardPlay();
+            return false;
+        }
+
+        // 從這裡開始已正式出牌，不再接受取消。
+        pendingCancelableCommitted = true;
+
+        PayCardCost(pendingCancelableCard.currentCost);
+        RefreshPlayerBarsUI();
+
+        Debug.Log($"打出卡牌: {pendingCancelableCard.data.cardName}");
+
+        return true;
     }
 }

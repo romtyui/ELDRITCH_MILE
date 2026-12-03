@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CardData
   cardId: ocean_whip
   cardName: ocean_whip
-  description: "\u9020\u6210 {damage} \u9EDE\u7A7F\u900F\u50B7\u5BB3\n\u7372\u5F97
-    {counter} \u9EDE \u53CD\u64CA"
+  description: "\u7372\u5F97{block}\u5C64\u3010\u8B77\u76FE\u3011\u3002\n\u5C0D\u6240\u6709\u6575\u4EBA\u9020\u62102\u6B21{damage}\u9EDE\u50B7\u5BB3\u3002\n\u8CE6\u4E88\u6240\u6709\u6575\u4EBA1\u5C64\u3010\u865B\u5F31\u3011\u3002"
   visualData: {fileID: 11400000, guid: 173d5496996be57468307296b5b48174, type: 2}
   cardType: 0
   rarity: 0
@@ -29,5 +28,7 @@ MonoBehaviour:
   isGodCard: 0
   godCardAnimation: {fileID: 0}
   effects:
+  - {fileID: 11400000, guid: 144e6b3118cd63a43acac2b553d92499, type: 2}
   - {fileID: 11400000, guid: 1cc25990596f8df41b0a832b31f08d40, type: 2}
+  - {fileID: 11400000, guid: a001cfb211d9ae940ab52d518e2a4b01, type: 2}
   hitEffect: {fileID: 0}
