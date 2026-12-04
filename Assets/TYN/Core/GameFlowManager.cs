@@ -89,8 +89,14 @@ namespace EldritchMile.Core
         public CharacterDatabase characterDatabase;
 
         [Header("啟動")]
-        [Tooltip("遊戲啟動後要進入的第一個 Stage")]
+        [Tooltip("遊戲啟動後要進入的第一個 Stage。\n" +
+                 "填 Menu 而且 StageHost 有登記 Hall 時，會改進大廳的標題畫面（見 TitleStage）")]
         public StageType bootStage = StageType.Menu;
+
+        [Tooltip("一輪結束（死亡或通關，結局演完）之後：\n" +
+                 "勾 = 直接站在大廳（不再看一次標題）；不勾 = 回標題畫面。\n" +
+                 "沒有登記 Hall 時一律回舊的主選單。（2026-11-23 暫定勾，待團隊確認）")]
+        public bool runEndReturnsToHall = true;
 
         [Tooltip("開局身上的錢。**佔位值** —— 經濟還沒設計，這只是為了讓商店能測。\n" +
                  "定案後這個值多半會改由遺產或難度決定，不會留在這裡")]
@@ -246,6 +252,11 @@ namespace EldritchMile.Core
                  "所以第 0 層沒有任何合格的事件時，它就是安靜地不觸發，不會卡住。")]
         public bool guaranteeEventOnFirstNode = true;
 
+        [Tooltip("隨機事件要不要**插在其他節點前面**（舊行為：連戰鬥、商店之前都可能先跳一段事件）。\n\n" +
+                 "2026-11-27 討論改成「事件有自己的節點」（MapNodeKind.StoryEvent），所以預設關掉。\n" +
+                 "第 0 層的開場介紹（上面那一格）照舊會插 —— 那是刻意安排的，不是隨機事件")]
+        public bool insertEventsBeforeNodes = false;
+
         [Header("地點卡（轉場時在黑幕上打出地名）")]
         [Tooltip("顯示地點卡的橫幅。**必須是排序在黑幕之上的那一個** ——\n" +
                  "黑幕是 order 9000，卡片要蓋在黑幕上才看得見。\n\n" +
@@ -320,7 +331,35 @@ namespace EldritchMile.Core
 
         private void Start()
         {
-            StartCoroutine(SwitchStage(bootStage));
+            StageType boot = bootStage;
+            if (boot == StageType.Menu)
+            {
+                HallStageController.OpenAtTitle = true;
+                boot = TitleStage;
+            }
+            StartCoroutine(SwitchStage(boot));
+        }
+
+        /// <summary>
+        /// 標題畫面是哪一站：有登記大廳就是大廳（它自帶標題），沒有就是舊的主選單。
+        /// （2026-11-23 Romtyui 的大廳接進來）
+        /// </summary>
+        public StageType TitleStage
+        {
+            get { return stageHost != null && stageHost.Has(StageType.Hall) ? StageType.Hall : StageType.Menu; }
+        }
+
+        /// <summary>一輪結束之後回哪一站。順便把大廳要不要從標題開始設好</summary>
+        private StageType StageAfterRun()
+        {
+            StageType s = TitleStage;
+            if (s == StageType.Hall) HallStageController.OpenAtTitle = !runEndReturnsToHall;
+            return s;
+        }
+
+        private static bool IsTitleOrHall(StageType s)
+        {
+            return s == StageType.Menu || s == StageType.Hall;
         }
 
         // ==========================================
@@ -339,8 +378,20 @@ namespace EldritchMile.Core
         /// </summary>
         public void StartNewRun()
         {
+            StartNewRun(null);
+        }
+
+        /// <summary>
+        /// 開新的一場 run，身上先帶著 <paramref name="startingItems"/>（道具 id）。
+        /// 大廳整備室的出發鍵走這一支：選好的食物／遺物在地圖生成前逐一 <see cref="RunContext.AddItem"/>。
+        ///
+        /// ⚠️ 這是「玩家手動選、有格數上限」的那條路，跟 <see cref="inheritLegacyItems"/>
+        ///    （自動繼承上一輪）無關 —— 那一格照舊關著（2026-09-15 定案）。
+        /// </summary>
+        public void StartNewRun(IList<string> startingItems)
+        {
             if (IsTransitioning) return;
-            StartCoroutine(StartNewRunRoutine());
+            StartCoroutine(StartNewRunRoutine(startingItems));
         }
 
         /// <summary>
@@ -373,14 +424,15 @@ namespace EldritchMile.Core
 
             if (mapOverlay != null) mapOverlay.SetOpenImmediate(false);
 
-            yield return SwitchStageInternal(StageType.Menu);
+            HallStageController.OpenAtTitle = true;
+            yield return SwitchStageInternal(TitleStage);
 
             yield return FadeIn();
 
             IsTransitioning = false;
         }
 
-        private IEnumerator StartNewRunRoutine()
+        private IEnumerator StartNewRunRoutine(IList<string> startingItems)
         {
             IsTransitioning = true;
 
@@ -402,6 +454,15 @@ namespace EldritchMile.Core
                 PlayerVitals.EnsureInitialized(
                     startingMaxHp, startingMaxSan,
                     startingDeck != null ? startingDeck.Resolve() : null);
+            }
+
+            // 大廳整備室選的開局道具。放在 PlayerVitals 初始化之後 —— 武器類道具是直接進牌組的
+            if (startingItems != null)
+            {
+                for (int i = 0; i < startingItems.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(startingItems[i])) Run.AddItem(startingItems[i]);
+                }
             }
 
             // 地圖在此一次生成，之後整場 run 都用同一份 —— 地圖 UI 反覆下拉收起不會重生成
@@ -456,6 +517,8 @@ namespace EldritchMile.Core
             stageAfterEvent = StageType.None;
             stageAfterBattle = StageType.None;
             stageAfterAltar = StageType.None;
+            eventReturnsToMap = false;
+            altarReturnsToMap = false;
             teleportRequested = false;
             altarRequested = false;
 
@@ -488,7 +551,25 @@ namespace EldritchMile.Core
 
             // 休息節點本身就是一段事件（restEvent）—— 前面不再插隨機事件，
             // 不然「事件 → 接回節點」那條路會接到一個沒有指定內容的事件 Stage
-            EventData ev = node.kind == MapNodeKind.Rest ? null : PickEventForNode();
+            // 2026-11-27：事件有自己的節點（StoryEvent），其他節點前面不再插 ——
+            // 只剩第 0 層的開場介紹照插（guaranteeEventOnFirstNode），或 insertEventsBeforeNodes 打開時
+            EventData ev = null;
+            if (node.kind == MapNodeKind.StoryEvent)
+            {
+                ev = PickEventForNode(true);
+                if (ev != null) eventReturnsToMap = true;     // 這一站就是事件，演完回地圖
+                else
+                {
+                    Debug.LogWarning("[Flow] 故事事件節點抽不到符合條件的事件 —— 改成探索房");
+                    nodeStage = StageType.Explore;
+                }
+            }
+            else if (node.kind != MapNodeKind.Rest)
+            {
+                bool firstNode = guaranteeEventOnFirstNode && node.layer == 0;
+                if (insertEventsBeforeNodes || firstNode) ev = PickEventForNode();
+            }
+
             if (node.kind == MapNodeKind.Rest)
             {
                 PendingEvent = restEvent;
@@ -505,7 +586,7 @@ namespace EldritchMile.Core
             if (ev != null)
             {
                 PendingEvent = ev;
-                stageAfterEvent = nodeStage;
+                stageAfterEvent = eventReturnsToMap ? StageType.None : nodeStage;
                 yield return SwitchStageInternal(StageType.Event);
 
                 // 事件先報自己的名號；節點的卡片等事件演完再打
@@ -548,6 +629,7 @@ namespace EldritchMile.Core
                 if (r == null || !seen.Add(r)) continue;
                 if (r.regionId == regionId) return r;
 
+                if (r.nextRegion != null) queue.Enqueue(r.nextRegion);
                 if (r.exits == null) continue;
                 for (int i = 0; i < r.exits.Count; i++)
                     if (r.exits[i] != null && r.exits[i].target != null) queue.Enqueue(r.exits[i].target);
@@ -613,6 +695,7 @@ namespace EldritchMile.Core
         /// <summary>
         /// 穿越到 <paramref name="target"/>：換一張新地區的地圖，HP／SAN／牌組／背包全部保留
         /// （那些是 run 的，不是地圖的）。落點是新地圖上「對應的位置」—— 見 MapGenerator.FindArrival。
+        /// <paramref name="gate"/> 是 null（打倒首領過來的）就從新地圖的起點開始走。
         /// 呼叫時地圖已經收起來了。
         /// </summary>
         private IEnumerator TravelRoutine(RegionData target, RunNodeData gate)
@@ -674,6 +757,12 @@ namespace EldritchMile.Core
         private int altarRefuseSan;
         private StageType stageAfterAltar = StageType.None;
 
+        /// 這一段事件**就是**這一站（故事事件節點）—— 演完回地圖，不是接回某個 Stage
+        private bool eventReturnsToMap;
+
+        /// 祭壇是故事事件節點叫出來的 —— 祭壇後面的結尾演完也回地圖
+        private bool altarReturnsToMap;
+
         /// <summary>《任意門》：這個事件演完之後，傳送到同一張地圖任一個沒去過的節點並直接進入。</summary>
         public void RequestTeleport() { teleportRequested = true; }
 
@@ -690,7 +779,7 @@ namespace EldritchMile.Core
             {
                 RunNodeData n = Run.mapData.allNodes[i];
                 if (n == null || n.visited || n == cur) continue;
-                if (n.kind == MapNodeKind.Boss || n.kind == MapNodeKind.Gate) continue;
+                if (n.kind == MapNodeKind.Boss || n.kind == MapNodeKind.Gate || n.kind == MapNodeKind.StoryEvent) continue;
                 pool.Add(n);
             }
             return pool.Count > 0 ? pool[UnityEngine.Random.Range(0, pool.Count)] : null;
@@ -712,6 +801,17 @@ namespace EldritchMile.Core
         /// <param name="enemyId">要打誰。留空則交給戰鬥組自己抽怪。</param>
         public void InsertBattleBeforeNextStage(string enemyId = null)
         {
+            // 故事事件節點：這一站本身就是事件 —— 戰鬥打完直接回地圖（2026-11-27）
+            if (currentStage == StageType.Event && stageAfterEvent == StageType.None && eventReturnsToMap)
+            {
+                eventReturnsToMap = false;
+                stageAfterBattle = StageType.None;
+                stageAfterEvent = StageType.Battle;
+                BattleStageController.PendingEnemyId = string.IsNullOrEmpty(enemyId) ? null : enemyId;
+                Debug.Log("[Flow] 故事事件安排了一場戰鬥，打完回地圖");
+                return;
+            }
+
             if (currentStage != StageType.Event || stageAfterEvent == StageType.None)
             {
                 Debug.LogWarning(
@@ -778,7 +878,8 @@ namespace EldritchMile.Core
         /// 亂數綁 run 種子 + 節點 id —— 同一場 run 的同一個節點，
         /// 重進不會重骰出不同的事件。
         /// </summary>
-        private EventData PickEventForNode()
+        /// <param name="force">故事事件節點：這一站本來就是事件，不擲「要不要有事件」那一關</param>
+        private EventData PickEventForNode(bool force = false)
         {
             if (eventLibrary == null || Run == null) return null;
 
@@ -789,7 +890,7 @@ namespace EldritchMile.Core
             // 開場那一站不擲「要不要有事件」—— 見 guaranteeEventOnFirstNode
             bool first = guaranteeEventOnFirstNode && node != null && node.layer == 0;
 
-            return eventLibrary.Pick(Run, new System.Random(seed), itemDatabase, first);
+            return eventLibrary.Pick(Run, new System.Random(seed), itemDatabase, first || force);
         }
 
         private IEnumerator StageCompleteRoutine(StageResult result)
@@ -800,15 +901,20 @@ namespace EldritchMile.Core
             RunRecorder.StageCompleted(Run, currentStage, result);
 
             // ── 事件播完 → 接回原本那個節點，而不是收工回地圖 ──
-            if (currentStage == StageType.Event && stageAfterEvent != StageType.None)
+            if (currentStage == StageType.Event && (stageAfterEvent != StageType.None || eventReturnsToMap))
             {
                 // 標記成觸發過**是在這裡**，不是選到的時候 ——
                 // 玩家中途離開的話，那個事件應該還能再出現
-                EventLibrary.MarkTriggered(PendingEvent, Run);
+                // 祭壇結尾那種臨時事件沒有 id，不記（不然「上一個事件是誰」會被洗掉）
+                if (PendingEvent != null && !string.IsNullOrEmpty(PendingEvent.id)) EventLibrary.MarkTriggered(PendingEvent, Run);
                 PendingEvent = null;
 
                 StageType next = stageAfterEvent;
                 stageAfterEvent = StageType.None;
+
+                // 故事事件節點（或祭壇結尾那段）：沒有要接回的 Stage，演完回地圖 —— 除非下面的傳送／祭壇改了去向
+                bool toMap = eventReturnsToMap;
+                eventReturnsToMap = false;
 
                 // 《任意門》：不回原本那一站，直接傳送到一個沒去過的節點並進入它
                 if (teleportRequested)
@@ -822,6 +928,7 @@ namespace EldritchMile.Core
                         Run.pendingNode = target;
                         next = StageTypeForNode(target);
                         if (target.kind == MapNodeKind.Rest) PendingEvent = restEvent;
+                        toMap = false;
                     }
                 }
 
@@ -830,27 +937,37 @@ namespace EldritchMile.Core
                 {
                     altarRequested = false;
                     stageAfterAltar = next;
+                    altarReturnsToMap = toMap;
                     SpecialEventStageController.PendingRefuseSan = altarRefuseSan;
                     next = StageType.SpecialEvent;
+                    toMap = false;
                 }
 
-                // 接回主選單 ＝ 這場 run 結束了（結局那一段演完就是這條路）。
-                // ⚠️ 遺產結算（ContributeToMeta）在進結局事件**之前**就做過了，
-                //    這裡只負責把 run 丟掉
-                if (next == StageType.Menu) Run = null;
+                if (!toMap)
+                {
+                    // 接回主選單 ＝ 這場 run 結束了（結局那一段演完就是這條路）。
+                    // ⚠️ 遺產結算（ContributeToMeta）在進結局事件**之前**就做過了，
+                    //    這裡只負責把 run 丟掉
+                    if (IsTitleOrHall(next)) Run = null;
 
-                yield return FadeOut();
-                yield return SwitchStageInternal(next);
+                    yield return FadeOut();
+                    yield return SwitchStageInternal(next);
 
-                // ⚠️ **這一跳最需要交代。** 玩家沒有按任何「前往」的動作，
-                //    畫面卻換了地方 —— 打一張地點卡出來，那一跳就從
-                //    「怎麼突然跳掉了」變成「插曲結束，到目的地了」
-                yield return HoldBlackOrTitle(holdBlackAfterEventSeconds, TitleForNode());
+                    // ⚠️ **這一跳最需要交代。** 玩家沒有按任何「前往」的動作，
+                    //    畫面卻換了地方 —— 打一張地點卡出來，那一跳就從
+                    //    「怎麼突然跳掉了」變成「插曲結束，到目的地了」。
+                    //    祭壇與祭壇後的結尾是同一段事件的延續，只黑一下、不打地點卡（文案：【短暫黑屏】）
+                    if (next == StageType.SpecialEvent || next == StageType.Event)
+                        yield return HoldBlack(holdBlackAfterEventSeconds);
+                    else
+                        yield return HoldBlackOrTitle(holdBlackAfterEventSeconds, TitleForNode());
 
-                yield return FadeIn();
+                    yield return FadeIn();
 
-                IsTransitioning = false;
-                yield break;
+                    IsTransitioning = false;
+                    yield break;
+                }
+                // toMap：往下走一般的「回地圖」
             }
 
             // ── 事件安排的戰鬥打完 → 接回原本那個節點 ──
@@ -876,18 +993,40 @@ namespace EldritchMile.Core
             }
 
             // ── 事件安排的祭壇演完 → 接回原本那個節點 ──
-            if (currentStage == StageType.SpecialEvent && stageAfterAltar != StageType.None)
+            if (currentStage == StageType.SpecialEvent && (stageAfterAltar != StageType.None || altarReturnsToMap))
             {
                 StageType next = stageAfterAltar;
                 stageAfterAltar = StageType.None;
+                bool toMap = altarReturnsToMap;
+                altarReturnsToMap = false;
 
-                yield return FadeOut();
-                yield return SwitchStageInternal(next);
-                yield return HoldBlackOrTitle(holdBlackAfterEventSeconds, TitleForNode());
-                yield return FadeIn();
+                // 文案《未知的祭壇》：選完 →【短暫黑屏】【切換場景：當前所在的區域背景】→ 結尾那三段 → 才回到原本的路。
+                // 結尾用事件畫面（區域背景）播：臨時做一段沒有選項的事件，播完照事件那條路接回原本那一站／回地圖。
+                // （2026-11-23 曾改成在祭壇背景播，11-27 文案定稿改回區域背景）
+                List<string> ending = EventStageController.TakeArrivalPages();
+                if (ending.Count > 0)
+                {
+                    EventData narration = ScriptableObject.CreateInstance<EventData>();
+                    narration.name = "AltarEnding (runtime)";
+                    narration.bodyText = string.Join("\n\n", ending.ToArray());
+                    PendingEvent = narration;
+                    stageAfterEvent = next;
+                    eventReturnsToMap = toMap;
+                    next = StageType.Event;
+                    toMap = false;
+                }
 
-                IsTransitioning = false;
-                yield break;
+                if (!toMap)
+                {
+                    yield return FadeOut();
+                    yield return SwitchStageInternal(next);
+                    if (next == StageType.Event) yield return HoldBlack(holdBlackAfterEventSeconds);
+                    else yield return HoldBlackOrTitle(holdBlackAfterEventSeconds, TitleForNode());
+                    yield return FadeIn();
+
+                    IsTransitioning = false;
+                    yield break;
+                }
             }
 
             // 走到這裡代表不會再接回去了（打輸、或本來就沒安排）——
@@ -912,7 +1051,7 @@ namespace EldritchMile.Core
                 if (ending != null && currentStage != StageType.Event)
                 {
                     PendingEvent = ending;
-                    stageAfterEvent = StageType.Menu;   // 演完接回主選單（走事件那條既有的路）
+                    stageAfterEvent = StageAfterRun();   // 演完接回主選單／大廳（走事件那條既有的路）
 
                     yield return FadeOut();
                     yield return SwitchStageInternal(StageType.Event);
@@ -924,7 +1063,7 @@ namespace EldritchMile.Core
                 }
 
                 yield return FadeOut();
-                yield return SwitchStageInternal(StageType.Menu);
+                yield return SwitchStageInternal(StageAfterRun());
 
                 Run = null;   // A4：死亡 → 這場 run 整個丟棄，下個輪迴重來
 
@@ -934,10 +1073,20 @@ namespace EldritchMile.Core
                 yield break;
             }
 
-            // 打完 Boss 也視為 run 結束
+            // 打完 Boss：這一區有下一區（RegionData.nextRegion）就換地圖過去，沒有才算 run 結束
+            // （2026-11-18：通道先拿掉，港口 → 漁村改成打倒首領才過去）
             RunNodeData current = Run?.CurrentNode;
             if (current != null && Run.mapData.IsFinalLayer(current))
             {
+                RegionData nextRegion = CurrentRegion != null ? CurrentRegion.nextRegion : null;
+                if (nextRegion != null && nextRegion.travelReady)
+                {
+                    yield return FadeOut();
+                    yield return SwitchStageInternal(StageType.None);
+                    yield return TravelRoutine(nextRegion, null);
+                    yield break;
+                }
+
                 yield return StageCompleteRoutine(StageResult.RunFinished);
                 yield break;
             }
@@ -1086,9 +1235,10 @@ namespace EldritchMile.Core
             // 放在 Stage 載入之後，新 prefab 裡的面板才掃得到。
             UIDirector.Instance?.ApplyStage(next);
 
-            // 事件選項的「換了畫面之後才播」（《任意門》傳送後、《未知的祭壇》回到原路）。
-            // 祭壇本身也是一站，要等離開祭壇的那一站才播
-            if (next != StageType.Event && next != StageType.SpecialEvent && next != StageType.None && next != StageType.Menu)
+            // 事件選項的「換了畫面之後才播」（《任意門》傳送後的那一句）。
+            // 祭壇這一站不在這裡播：《未知的祭壇》那幾句在祭壇演完時才拿走，
+            // 換回區域背景、用一段臨時事件播完（2026-11-27 文案定稿，見上面「事件安排的祭壇演完」）
+            if (next != StageType.Event && next != StageType.SpecialEvent && next != StageType.None && !IsTitleOrHall(next))
                 EventStageController.PlayArrivalText();
 
             OnStageChanged?.Invoke(previous, next);
@@ -1208,6 +1358,9 @@ namespace EldritchMile.Core
 
                 case MapNodeKind.Rest:
                     return StageType.Event;   // 內容是 restEvent，見 EnterNodeRoutine
+
+                case MapNodeKind.StoryEvent:
+                    return StageType.Event;   // 內容在 EnterNodeRoutine 抽（抽不到改探索房）
 
                 case MapNodeKind.Event:
                 default:

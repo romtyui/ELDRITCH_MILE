@@ -24,6 +24,7 @@ MonoBehaviour:
   specialEventChance: 0
   dialogueChance: 0.15
   restChance: 0.1
+  storyEventChance: 0.15
   shopsPerRoute: 1
   maxShopsPerRoute: 2
   shopMinLayerRatio: 0.3
@@ -35,18 +36,24 @@ MonoBehaviour:
   organicAngleJitter: 0.4
   organicMinSpacing: 9
   organicCrossLink: 0.35
-  terrainMap: {fileID: 2800000, guid: 551452d62e94d034a996ca14ac53da76, type: 3}
+  terrainMap: {fileID: 2800000, guid: fd533d990149e9d4491f57f505ba357e, type: 3}
   waterThreshold: 0.5
   coastRange: 8
   coastBias: 2.5
   candidatesPerNode: 24
   terrainSampleArea: 0.6666667
+  fixBossPosition: 1
+  bossOnMap: {x: 0.698, y: 0.287}
+  bossClearRadius: 6
   terrainNodeCount: 38
   minNodeSpacing: 9
   maxLinkDistance: 22
-  linkMode: 1
+  linkMode: 2
   extraLinkChance: 0.2
   maxForwardLinks: 2
+  laneCount: 3
+  mergeEveryLayers: 3
+  laneCrossChance: 0.6
   maxLayerJump: 1
   verticalMargin: 10
   horizontalMargin: 20

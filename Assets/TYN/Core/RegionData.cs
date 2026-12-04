@@ -58,6 +58,11 @@ namespace EldritchMile.Core
                  "漁村的節點可能排到別區的怪（或反過來）。")]
         public EnemyEncounterPoolData battleEncounterPool;
 
+        [Tooltip("首領戰**固定**打這一組，不從怪物池抽（2026-11-18：漁村首領要是八百比丘尼／無臉人魚）。\n" +
+                 "留空 = 照下面的 weightBoss 從怪物池抽。\n" +
+                 "一般／菁英戰從池子抽到這一組時會跳過 —— 首領不該在首領戰之前出現。")]
+        public EnemyFormationData bossFormation;
+
         [Header("戰鬥組怪物池的權重規則（2026-10-18 Romtyui《怪物組合》）")]
         [Tooltip("這一區的前幾場一般戰算「前期」。第 N+1 場起改用 weightLater")]
         [Min(0)] public int earlyBattles = 3;
@@ -91,6 +96,12 @@ namespace EldritchMile.Core
                  "但走進去只會播一段系統提示「通道還沒完成」，然後回地圖繼續走。\n" +
                  "（2026-10-18：目前只有漁村，其他地區先用這一格擋著）")]
         public bool travelReady = false;
+
+        [Header("首領之後（2026-11-18：通道先拿掉，改成打倒首領進下一區）")]
+        [Tooltip("打倒這一區的首領之後前往哪一區（換一張新地圖，從起點開始走）。\n" +
+                 "留空 = 打完首領這場 run 就結束（走結局）。\n" +
+                 "目標地區的 travelReady 沒勾，也當作結束。")]
+        public RegionData nextRegion;
 
         /// <summary>從 <paramref name="from"/> 往這一區走，是哪個方向（-1/0/1, -1/0/1）。</summary>
         public Vector2Int DirectionFrom(RegionData from)

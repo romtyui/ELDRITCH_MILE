@@ -374,6 +374,9 @@ namespace EldritchMile.Core
             roll -= s.dialogueChance;
 
             if (roll < s.restChance) return MapNodeKind.Rest;
+            roll -= s.restChance;
+
+            if (roll < s.storyEventChance) return MapNodeKind.StoryEvent;
 
             return MapNodeKind.Event;
         }

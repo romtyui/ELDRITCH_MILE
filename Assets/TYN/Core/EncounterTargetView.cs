@@ -202,11 +202,140 @@ namespace EldritchMile.Core
             lockRect.sizeDelta = size;
             lockRect.anchoredPosition = image.rectTransform.anchoredPosition + centre;
 
+            if (chainImage != null && chainSprite != null)
+            {
+                LayoutCrossChain(size);
+                return;
+            }
+
             if (previewLabel != null && lockDesignSize.x > 0f && lockDesignSize.y > 0f)
             {
                 float k = Mathf.Min(size.x / lockDesignSize.x, size.y / lockDesignSize.y);
                 previewLabel.rectTransform.localScale = Vector3.one * k;
             }
+        }
+
+        // ==========================================
+        // 十字鎖鏈（鎖鏈2.png，2026-11-27 換新版）
+        // ==========================================
+
+        [Header("十字鎖鏈（鎖鏈2.png）")]
+        [Tooltip("新版十字鎖鏈圖（中間數字框＋上下左右四條鏈）。留空 = 舊版：整張鎖鏈.png 拉成物件大小")]
+        public Sprite chainSprite;
+
+        [Tooltip("顯示鎖鏈的那張 Image（LockRoot/Chain）。新版會讓它只畫中間的數字框，四條鏈另外生成")]
+        public Image chainImage;
+
+        [Tooltip("數字框在圖上的範圍（0～1，左下角為原點）。框外的部分切成四條鏈，往外拉到物件的邊緣")]
+        public Rect chainBoxUV = new Rect(543f / 1439f, 541f / 1138f, 356f / 1439f, 155f / 1138f);
+
+        [Tooltip("數字的縮放，相對於鎖鏈圖的像素。舊版數字框約 154 單位寬、新版 356 像素 → 約 2.3 倍")]
+        public float chainLabelScale = 2.3f;
+
+        [Tooltip("數字離框中心的位置（鎖鏈圖的像素）。往左一點，讓出右邊的 %")]
+        public Vector2 chainLabelOffset = new Vector2(-15f, 0f);
+
+        private Image[] chainArms;          // 左、右、上、下
+        private Sprite chainBoxSlice;
+        private Sprite chainSlicedFrom;
+
+        /// <summary>
+        /// 鎖鏈貼齊物件的邊緣，但**只拉長鏈子**：數字框照原比例等比縮放、留在中間，
+        /// 四條鏈各自從框的邊緣延伸到物件的左右上下緣。
+        /// 整張圖直接拉成物件大小的話，寬扁的箱子會把數字框與鏈環一起壓扁。
+        /// </summary>
+        private void LayoutCrossChain(Vector2 size)
+        {
+            EnsureChainSlices();
+
+            Rect src = chainSprite.rect;
+            float k = Mathf.Min(size.x / src.width, size.y / src.height);
+
+            Vector2 boxPx = new Vector2(chainBoxUV.width * src.width, chainBoxUV.height * src.height);
+            Vector2 boxSize = boxPx * k;
+            // 框在圖上不一定正中間（新版偏上一點）—— 照原圖的位置放，上下兩條鏈的長短也跟原圖一致
+            Vector2 boxCentre = new Vector2((chainBoxUV.center.x - 0.5f) * src.width, (chainBoxUV.center.y - 0.5f) * src.height) * k;
+
+            RectTransform box = chainImage.rectTransform;
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
+            box.sizeDelta = boxSize;
+            box.anchoredPosition = boxCentre;
+            chainImage.sprite = chainBoxSlice;
+            chainImage.preserveAspect = false;
+
+            float left = boxCentre.x - boxSize.x * 0.5f, right = boxCentre.x + boxSize.x * 0.5f;
+            float bottom = boxCentre.y - boxSize.y * 0.5f, top = boxCentre.y + boxSize.y * 0.5f;
+            float hw = size.x * 0.5f, hh = size.y * 0.5f;
+
+            PlaceArm(0, new Vector2(-hw, bottom), new Vector2(left, top));
+            PlaceArm(1, new Vector2(right, bottom), new Vector2(hw, top));
+            PlaceArm(2, new Vector2(left, top), new Vector2(right, hh));
+            PlaceArm(3, new Vector2(left, -hh), new Vector2(right, bottom));
+
+            if (previewLabel != null)
+            {
+                RectTransform l = previewLabel.rectTransform;
+                l.anchorMin = l.anchorMax = new Vector2(0.5f, 0.5f);
+                l.anchoredPosition = boxCentre + chainLabelOffset * k;
+                l.localScale = Vector3.one * (k * chainLabelScale);
+                l.SetAsLastSibling();
+            }
+        }
+
+        private void PlaceArm(int i, Vector2 min, Vector2 max)
+        {
+            Image arm = chainArms[i];
+            bool show = max.x - min.x > 0.5f && max.y - min.y > 0.5f;
+            arm.gameObject.SetActive(show);
+            if (!show) return;
+
+            RectTransform rt = arm.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = max - min;
+            rt.anchoredPosition = (min + max) * 0.5f;
+        }
+
+        /// <summary>把鎖鏈圖切成五塊（框＋四條鏈）。同一張圖只切一次。</summary>
+        private void EnsureChainSlices()
+        {
+            if (chainArms == null)
+            {
+                chainArms = new Image[4];
+                string[] names = { "ChainLeft", "ChainRight", "ChainTop", "ChainBottom" };
+                for (int i = 0; i < 4; i++)
+                {
+                    var go = new GameObject(names[i], typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    go.layer = chainImage.gameObject.layer;
+                    go.transform.SetParent(chainImage.transform.parent, false);
+                    // 鏈在框的**後面**：鏈端本來就壓在框的邊上
+                    go.transform.SetSiblingIndex(chainImage.transform.GetSiblingIndex());
+                    Image img = go.GetComponent<Image>();
+                    img.raycastTarget = false;
+                    img.color = chainImage.color;
+                    chainArms[i] = img;
+                }
+            }
+
+            if (chainSlicedFrom == chainSprite) return;
+            chainSlicedFrom = chainSprite;
+
+            Rect tr = chainSprite.textureRect;
+            float bx0 = chainBoxUV.xMin * tr.width, bx1 = chainBoxUV.xMax * tr.width;
+            float by0 = chainBoxUV.yMin * tr.height, by1 = chainBoxUV.yMax * tr.height;
+
+            chainBoxSlice = Slice(tr, bx0, by0, bx1, by1);
+            chainArms[0].sprite = Slice(tr, 0f, by0, bx0, by1);
+            chainArms[1].sprite = Slice(tr, bx1, by0, tr.width, by1);
+            chainArms[2].sprite = Slice(tr, bx0, by1, bx1, tr.height);
+            chainArms[3].sprite = Slice(tr, bx0, 0f, bx1, by0);
+        }
+
+        private Sprite Slice(Rect tr, float x0, float y0, float x1, float y1)
+        {
+            var r = new Rect(tr.x + x0, tr.y + y0, Mathf.Max(1f, x1 - x0), Mathf.Max(1f, y1 - y0));
+            Sprite s = Sprite.Create(chainSprite.texture, r, new Vector2(0.5f, 0.5f), chainSprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            s.name = chainSprite.name + "_slice";
+            return s;
         }
 
         // ==========================================

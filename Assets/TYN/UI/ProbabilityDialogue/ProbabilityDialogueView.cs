@@ -132,6 +132,7 @@ namespace EldritchMile.UI.ProbabilityDialogue
             session.OnPromptChanged += HandlePromptChanged;
             session.OnHandChanged += RebuildHand;
             session.OnEnded += HandleEnded;
+            session.ChooseItem = AskItemChoice;
 
             this.charDb = charDb;
         }
@@ -161,6 +162,7 @@ namespace EldritchMile.UI.ProbabilityDialogue
             session.OnPromptChanged -= HandlePromptChanged;
             session.OnHandChanged -= RebuildHand;
             session.OnEnded -= HandleEnded;
+            session.ChooseItem = null;
             session = null;
         }
 
@@ -224,9 +226,13 @@ namespace EldritchMile.UI.ProbabilityDialogue
                 //    而 Hide() 會關掉整個對話框，回答列就沒有背景可以貼了
                 Box.HoldOpen = true;
 
-                // 立繪上的點擊區：讓玩家點角色能聽到閒聊（跟舊版同一支）
-                if (speakerHitbox == null) speakerHitbox = CharacterHitbox.SceneSpeaker;
-                speakerHitbox?.SetCharacter(session.Data.npcId);
+                // 立繪上的點擊區：讓玩家點角色能聽到閒聊（跟舊版同一支）。
+                // 2026-11-27 討論：遭遇不要對話氣泡 —— 關掉 speechBubbles 時連點擊區也不接
+                if (speechBubbles)
+                {
+                    if (speakerHitbox == null) speakerHitbox = CharacterHitbox.SceneSpeaker;
+                    speakerHitbox?.SetCharacter(session.Data.npcId);
+                }
 
                 PopupService.Instance.OnAllClosed -= HandleAllSpoken;
                 PopupService.Instance.OnAllClosed += HandleAllSpoken;
@@ -358,8 +364,14 @@ namespace EldritchMile.UI.ProbabilityDialogue
         /// true ＝ 等現在那句講完再講。**結語要用這個** ——
         /// 判定反饋才剛冒出來，不等的話結語會把它直接刷掉，玩家只看到閃一下。
         /// </param>
+        [Header("對話氣泡")]
+        [Tooltip("遭遇時角色會不會冒對話氣泡（開場問候、判定反應、道別、點立繪閒聊）。\n" +
+                 "2026-11-27 討論決定拿掉 —— 氣泡跟對話框同時講話，畫面太吵。要恢復就勾回來")]
+        public bool speechBubbles = false;
+
         private void Say(string line, bool waitForCurrent = false)
         {
+            if (!speechBubbles) return;
             if (session != null && session.Data != null && session.Data.noBarks) return;
 
             if (string.IsNullOrEmpty(line)) return;
@@ -442,6 +454,10 @@ namespace EldritchMile.UI.ProbabilityDialogue
         /// </summary>
         private void RefreshTopGlow()
         {
+            // 手牌出完 → 最高的那個改成閃爍，提示「該選了」（2026-11-18 組員回饋：發亮不夠明顯）。
+            // 這時並列最高也一起閃 —— 牌打完了還沒有任何東西在閃，玩家會以為卡住了
+            bool handEmpty = session != null && session.Hand != null && session.Hand.Count == 0;
+
             int best = -1, count = 0;
             foreach (ProbabilityAnswerUI a in answerUIs)
             {
@@ -454,7 +470,8 @@ namespace EldritchMile.UI.ProbabilityDialogue
             foreach (ProbabilityAnswerUI a in answerUIs)
             {
                 if (a == null || a.Bound == null) continue;
-                a.SetTop(count == 1 && best > 0 && a.Bound.available && a.Bound.currentProbability == best);
+                bool isBest = best > 0 && a.Bound.available && a.Bound.currentProbability == best;
+                a.SetTop(isBest && (count == 1 || handEmpty), handEmpty);
             }
         }
 
@@ -794,6 +811,9 @@ namespace EldritchMile.UI.ProbabilityDialogue
         {
             if (flash > 0f) yield return new WaitForSecondsRealtime(flash);
 
+            // 玩家還在挑要交出哪一個（AskItemChoice）—— 結果文字等挑完再播，不然選項框會蓋在文字上
+            while (session != null && session.AwaitingChoice) yield return null;
+
             // ⚠️ **成功時要把 successText 畫出來**（規格 §9.2 第 4 步）。
             //
             // 失敗那條路是 Session 換 CurrentPrompt、透過 OnPromptChanged 通知，
@@ -806,6 +826,7 @@ namespace EldritchMile.UI.ProbabilityDialogue
                 {
                     SetPlayVisible(false);
                     Speak(success_text);
+                    if (skipPromptAfterChoice && Box != null) Box.AdvanceImmediate();
                 }
                 else if (promptText != null)
                 {
@@ -813,8 +834,79 @@ namespace EldritchMile.UI.ProbabilityDialogue
                 }
             }
 
+            skipPromptAfterChoice = false;
             yield return new WaitForSecondsRealtime(resolveDisplaySeconds);
             inputLocked = false;
+        }
+
+        // ==========================================
+        // 自選要交出的道具（2026-11-23）
+        // ==========================================
+
+        [Header("交出道具（「給他吃的」）")]
+        [Tooltip("判定成功、要交出東西時的問句。{0} = 還要挑幾個")]
+        public string chooseItemPrompt = "要給出哪一個？";
+
+        [Tooltip("選項上每一件道具的寫法。{0} = 名稱、{1} = 身上有幾個")]
+        public string chooseItemOptionFormat = "{0}（{1}）";
+
+        /// <summary>
+        /// Session 要玩家挑一件道具時呼叫。**等判定那一下閃完**才問 ——
+        /// 不然選項框會跟「成功」的閃光疊在一起。用的是事件同一個選項框，玩家不用學新介面。
+        /// </summary>
+        /// 剛挑完 → 結果文字排進去之後，把還掛在框裡的問句推掉，不要讓玩家多點一下
+        private bool skipPromptAfterChoice;
+
+        private void AskItemChoice(EventEffect effect, List<string> candidates, int remaining, System.Action<string> done)
+        {
+            StartCoroutine(AskItemRoutine(candidates, remaining, done));
+        }
+
+        private IEnumerator AskItemRoutine(List<string> candidates, int remaining, System.Action<string> done)
+        {
+            float wait = 0f;
+            for (int i = 0; i < answerUIs.Count; i++)
+                if (answerUIs[i] != null) wait = Mathf.Max(wait, answerUIs[i].TotalFlashSeconds);
+            if (wait > 0f) yield return new WaitForSecondsRealtime(wait);
+
+            SetPlayVisible(false);
+
+            DialogueOptionsPanel options = DialogueOptionsPanel.Instance;
+            if (options == null || candidates == null || candidates.Count == 0)
+            {
+                done(candidates != null && candidates.Count > 0 ? candidates[0] : null);
+                yield break;
+            }
+
+            RunContext run = GameFlowManager.Instance != null ? GameFlowManager.Instance.Run : null;
+            var texts = new List<string>();
+            int n = Mathf.Min(candidates.Count, options.SlotCount);
+            for (int i = 0; i < n; i++)
+                texts.Add(string.Format(chooseItemOptionFormat, GameFlowManager.ItemName(candidates[i]),
+                                        run != null ? run.CountOf(candidates[i]) : 1));
+
+            bool holdBefore = Box != null && Box.HoldOpen;
+            if (Box != null) Box.HoldOpen = true;
+            if (!string.IsNullOrEmpty(chooseItemPrompt))
+                PopupService.Instance?.ShowInstant(string.Format(chooseItemPrompt, remaining));
+
+            string picked = null;
+            System.Action<DialogueOptionUI> handler = null;
+            handler = delegate (DialogueOptionUI ui)
+            {
+                if (ui == null || ui.Index < 0 || ui.Index >= n) return;
+                options.OnOptionClicked -= handler;
+                options.HideAll();
+                picked = candidates[ui.Index];
+            };
+            options.OnOptionClicked += handler;
+            options.Show(texts, null, DialogueOptionUI.Mode.PlainChoice);
+
+            while (picked == null) yield return null;
+
+            if (Box != null) Box.HoldOpen = holdBefore;
+            skipPromptAfterChoice = true;
+            done(picked);
         }
 
         private void HandleOptionDisabled(ProbabilityDialogueSession.RuntimeOption o)

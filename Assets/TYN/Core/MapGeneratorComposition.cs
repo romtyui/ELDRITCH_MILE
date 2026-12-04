@@ -131,7 +131,7 @@ namespace EldritchMile.Core
                     // 探索、戰鬥優先；遭遇與休息也可以讓出來（只限這兩種的話，
                     // 某些路在可放的層數裡剛好全是遭遇／休息，那條路就永遠沒有商店）
                     bool filler = n.kind == MapNodeKind.Event || n.kind == MapNodeKind.Combat;
-                    if (!filler && n.kind != MapNodeKind.Dialogue && n.kind != MapNodeKind.Rest) continue;
+                    if (!filler && n.kind != MapNodeKind.Dialogue && n.kind != MapNodeKind.Rest && n.kind != MapNodeKind.StoryEvent) continue;
 
                     double through = zeroFrom[n.nodeId] * zeroTo[n.nodeId];
                     if (through <= 0) continue;

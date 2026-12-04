@@ -287,6 +287,58 @@ namespace EldritchMile.Core
             return hop;
         }
 
+        /// <summary>
+        /// 首領固定位置時的分層（2026-11-23）：
+        ///   1. 先算每個點離首領幾步，**離首領最遠的那一點當起點**（一樣遠就取最下面的）
+        ///   2. 再照舊從起點 BFS 分層 —— 所有點都從起點走得到，節點數跟舊版差不多
+        ///   3. 首領所在的那一層就是最後一層；比首領還深的點（在首領背後）丟掉
+        /// 同一層的其他點會先被擲成 Boss，之後由 CollapseToSingleBoss 指定首領那一點、其餘降級。
+        ///
+        /// （第一版是「層數 ＝ 離首領幾步倒著算」，但那樣從起點走不到的點太多，
+        ///   刪完只剩一半節點 —— 實測 35 → 15，放棄。）
+        /// </summary>
+        private static int[] LayersFromFarStart(List<Vector2> pts, List<List<int>> adj, int boss, out int maxHop)
+        {
+            int n = pts.Count;
+            var dist = Bfs(adj, boss, n);
+
+            int start = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (dist[i] < 0) continue;
+                if (start < 0 || dist[i] > dist[start] || (dist[i] == dist[start] && pts[i].y < pts[start].y)) start = i;
+            }
+
+            var hop = Bfs(adj, start, n);
+            int bossHop = hop[boss];
+            for (int i = 0; i < n; i++) if (hop[i] > bossHop) hop[i] = -1;
+
+            maxHop = bossHop;
+            return hop;
+        }
+
+        private static int[] Bfs(List<List<int>> adj, int from, int n)
+        {
+            var d = new int[n];
+            for (int i = 0; i < n; i++) d[i] = -1;
+            if (from < 0) return d;
+            var q = new Queue<int>();
+            d[from] = 0;
+            q.Enqueue(from);
+            while (q.Count > 0)
+            {
+                int cur = q.Dequeue();
+                for (int k = 0; k < adj[cur].Count; k++)
+                {
+                    int nb = adj[cur][k];
+                    if (d[nb] >= 0) continue;
+                    d[nb] = d[cur] + 1;
+                    q.Enqueue(nb);
+                }
+            }
+            return d;
+        }
+
         // ==========================================
         // 連線：Delaunay 三角化
         // ==========================================
@@ -440,6 +492,16 @@ namespace EldritchMile.Core
             List<Vector2> pts = SampleTerrain(su, s, rng, count);
             if (pts.Count < 3) return GenerateOrganic(s, rng);
 
+            // 首領固定位置：把那一點放進去（周圍的取樣點讓開），之後層數改成「離首領幾步」倒著算
+            int bossIdx = -1;
+            if (s.fixBossPosition)
+            {
+                Vector2 bp = s.BossPercent;
+                pts.RemoveAll(p => (p - bp).magnitude < s.bossClearRadius);
+                pts.Add(bp);
+                bossIdx = pts.Count - 1;
+            }
+
             // ⚠️ 先三角化，再用圖上的跳數分層。順序不能反 —— 見 LayersByHops
             List<int[]> tris = Delaunay(pts);
             List<List<int>> adjAll = BuildAdjacency(tris, pts.Count);
@@ -451,7 +513,9 @@ namespace EldritchMile.Core
             List<List<int>> adj = FilterByLength(adjAll, pts, s.maxLinkDistance);
 
             int maxHop;
-            int[] hop = LayersByHops(pts, adj, out maxHop);
+            int[] hop = bossIdx >= 0
+                ? LayersFromFarStart(pts, adj, bossIdx, out maxHop)
+                : LayersByHops(pts, adj, out maxHop);
 
             // 濾完之後圖可能斷開 —— 連不到起點的那些點直接不要，
             // 硬留著就是玩家永遠走不到的節點
@@ -506,8 +570,15 @@ namespace EldritchMile.Core
 
             // 只留「跳數差剛好 1」的三角化邊。因為層數就是 BFS 跳數，
             // 每個節點必然有前有後 —— 不需要補洞，平面性完整保留
-            if (s.linkMode == TerrainLinkMode.SpanningTree)
+            if (s.linkMode == TerrainLinkMode.Lanes
+                && LinkLanes(nodes, pts, layer, adj, maxHop, s, rng, bossIdx >= 0 ? remap[bossIdx] : -1))
             {
+                // 不在路線上的節點已經沒有任何邊 —— 交給 RemoveStrandedNodes 一起收掉
+                RemoveStrandedNodes(map, maxHop);
+            }
+            else if (s.linkMode == TerrainLinkMode.SpanningTree || s.linkMode == TerrainLinkMode.Lanes)
+            {
+                for (int i = 0; i < nodes.Count; i++) nodes[i].nextNodeIds.Clear();
                 // 先只連必要的，再依機率加回 —— 順序與 Triangulation 相反，見那一支的說明
                 LinkSpanningTree(nodes, pts, layer, adj, maxHop, s, rng);
 
@@ -515,7 +586,7 @@ namespace EldritchMile.Core
                 //    但 BFS 樹的葉子整圈鄰居都不比自己深 —— 那就是死路。
                 //    實測少了這一行有 1046 個死路節點
                 EnsureReachesGoal(nodes, layer, adj, maxHop);
-                CollapseToSingleBoss(nodes, layer, adj, maxHop, s, rng);
+                CollapseToSingleBoss(nodes, layer, adj, maxHop, s, rng, bossIdx >= 0 ? remap[bossIdx] : -1);
                 RemoveStrandedNodes(map, maxHop);
             }
             else
@@ -531,7 +602,7 @@ namespace EldritchMile.Core
 
                 PruneLinks(nodes, s.maxForwardLinks);
                 EnsureReachesGoal(nodes, layer, adj, maxHop);
-                CollapseToSingleBoss(nodes, layer, adj, maxHop, s, rng);
+                CollapseToSingleBoss(nodes, layer, adj, maxHop, s, rng, bossIdx >= 0 ? remap[bossIdx] : -1);
                 RemoveStrandedNodes(map, maxHop);
             }
             return map;
@@ -552,7 +623,7 @@ namespace EldritchMile.Core
         /// </summary>
         private static void CollapseToSingleBoss(
             List<RunNodeData> nodes, int[] layer, List<List<int>> adj, int maxHop,
-            MapGenerationSettings s, System.Random rng)
+            MapGenerationSettings s, System.Random rng, int forcedBoss = -1)
         {
             if (maxHop < 2) return;   // 太淺的圖降級後會又擲到 Boss，不處理
 
@@ -571,7 +642,16 @@ namespace EldritchMile.Core
                 }
 
             int boss = -1, bestReach = -1;
-            for (int i = 0; i < n; i++)
+
+            // 首領固定位置（2026-11-23）：直接指定那一點，不用比誰走得到的人多
+            if (forcedBoss >= 0 && forcedBoss < n)
+            {
+                boss = forcedBoss;
+                nodes[boss].kind = MapNodeKind.Boss;
+                bestReach = int.MaxValue;
+            }
+
+            for (int i = 0; i < n && forcedBoss < 0; i++)
             {
                 if (nodes[i].kind != MapNodeKind.Boss) continue;
                 int reach = CountAncestors(incoming, i, n);
@@ -949,6 +1029,130 @@ namespace EldritchMile.Core
                     if (nodes[i].nextNodeIds.Count >= s.maxForwardLinks) break;
                 }
             }
+        }
+
+        /// <summary>
+        /// 【Lanes】幾條互不相交的路線，每隔幾層才有岔路相通。2026-11-27 討論：
+        /// 「疏散地圖節點，明確路線，隔三四個節點才有交在一起的路徑」。
+        ///
+        /// ────────────────────────────────────────────────────────
+        /// 【為什麼不是在 SpanningTree 上限制匯流】試過：限制「非匯流層不准兩條路進同一站」之後，
+        /// 200 張圖平均匯流點只從 19 降到 18 —— 匯流主要來自三角網本身（下一層的點比這一層少，
+        /// 一定有人得擠進同一站），不是連法挑的。要路線分明，得**先決定路線、再決定留哪些點**。
+        ///
+        /// 【怎麼找路線】一條一條找從起點到首領的路，每條都挑「跟已有路線共用最少節點」的那一條；
+        /// 只有地形窄到沒得選才會共用（那一站就是交會點）。只走「跳數 +1」的三角化邊，所以每條路一樣長、而且連線不會交叉（三角化是平面圖）。
+        /// 不在任何一條路上的點全部不要 —— 節點自然疏散。
+        ///
+        /// 【岔路】只在第 mergeEveryLayers、2×mergeEveryLayers… 層，左右相鄰的兩條路之間
+        /// 依 laneCrossChance 拉一條（也只用三角化的邊）。
+        ///
+        /// 找不到至少兩條路（地形太窄）就回傳 false，由呼叫端退回 SpanningTree。
+        /// </summary>
+        private static bool LinkLanes(
+            List<RunNodeData> nodes, List<Vector2> pts, int[] layer, List<List<int>> adj,
+            int maxHop, MapGenerationSettings s, System.Random rng, int boss)
+        {
+            int n = nodes.Count;
+            int start = -1;
+            for (int i = 0; i < n; i++) if (layer[i] == 0) { start = i; break; }
+            if (boss < 0)
+                for (int i = 0; i < n; i++) if (layer[i] == maxHop) { boss = i; break; }
+            if (start < 0 || boss < 0 || maxHop < 2) return false;
+
+            int want = Mathf.Max(2, s.laneCount);
+
+            // 依層排好，DP 只往 +1 層走
+            var order = new List<int>();
+            for (int i = 0; i < n; i++) if (layer[i] >= 0 && layer[i] <= layer[boss]) order.Add(i);
+            order.Sort((x, y) => layer[x].CompareTo(layer[y]));
+
+            // ── 一條一條找：每條都挑「跟已經有的路線共用最少節點」的那一條 ──
+            // 共用一個點的代價遠大於繞遠路，所以只有地形窄到沒得選（瓶頸）才會共用 ——
+            // 那一站自然就是路線交會的地方。最大流版只接受完全不相交的路，
+            // 但起點常在角落、只有一個出口，實測多半湊不到兩條，只好退回舊連法。
+            const float ShareCost = 1000f;
+            var useCount = new int[n];
+            var lanes = new List<List<int>>();
+            var cost = new float[n];
+            var prev = new int[n];
+
+            for (int f = 0; f < want; f++)
+            {
+                for (int i = 0; i < n; i++) { cost[i] = float.MaxValue; prev[i] = -1; }
+                cost[start] = 0f;
+
+                for (int oi = 0; oi < order.Count; oi++)
+                {
+                    int u = order[oi];
+                    if (cost[u] == float.MaxValue) continue;
+                    for (int k = 0; k < adj[u].Count; k++)
+                    {
+                        int v = adj[u][k];
+                        if (layer[v] != layer[u] + 1 || layer[v] > layer[boss]) continue;
+
+                        float c = cost[u] + (pts[v] - pts[u]).magnitude * 0.01f + (float)rng.NextDouble() * 0.05f;
+                        if (v != boss && useCount[v] > 0) c += ShareCost * useCount[v];
+                        if (c >= cost[v]) continue;
+                        cost[v] = c;
+                        prev[v] = u;
+                    }
+                }
+                if (prev[boss] < 0) break;
+
+                var lane = new List<int>();
+                for (int v = boss; v >= 0; v = v == start ? -1 : prev[v]) lane.Add(v);
+                lane.Reverse();
+
+                // 新走到的站不到兩個 —— 這條等於沒有新路線，不要了
+                // （地形窄的圖第二條路常常大半跟第一條共用，只在中間繞開一段 —— 那也算一條岔路，留著）
+                int fresh = 0;
+                for (int k = 1; k + 1 < lane.Count; k++) if (useCount[lane[k]] == 0) fresh++;
+                if (lanes.Count > 0 && fresh < 2) break;
+
+                for (int k = 0; k < lane.Count; k++) useCount[lane[k]]++;
+                lanes.Add(lane);
+            }
+            if (lanes.Count < 2) return false;
+
+            // 由左到右排好 —— 「隔壁的路線」才有意義（用整條路的平均 x：開頭可能共用同一站）
+            System.Func<List<int>, float> meanX = l => { float t = 0f; for (int k = 0; k < l.Count; k++) t += pts[l[k]].x; return t / l.Count; };
+            lanes.Sort((x, y) => meanX(x).CompareTo(meanX(y)));
+
+            // ── 連線 ──
+            for (int i = 0; i < n; i++) nodes[i].nextNodeIds.Clear();
+            foreach (var lane in lanes)
+                for (int k = 0; k + 1 < lane.Count; k++)
+                    if (!nodes[lane[k]].nextNodeIds.Contains(nodes[lane[k + 1]].nodeId))
+                        nodes[lane[k]].nextNodeIds.Add(nodes[lane[k + 1]].nodeId);
+
+            int every = s.mergeEveryLayers;
+            if (every > 0 && s.laneCrossChance > 0f)
+            {
+                for (int l = every; l + 1 < layer[boss]; l += every)
+                {
+                    for (int a = 0; a + 1 < lanes.Count; a++)
+                    {
+                        // 左右兩條各試一個方向，**一層最多一條** —— 岔路稀少才看得出是岔路
+                        // lane[l] 就是那條路在第 l 層的點（每一步剛好 +1 層）
+                        int la = lanes[a][l], lb = lanes[a + 1][l];
+                        int na = lanes[a][l + 1], nb = lanes[a + 1][l + 1];
+                        bool flip = rng.NextDouble() < 0.5;
+                        int from = flip ? lb : la, to = flip ? na : nb;
+                        if (!adj[from].Contains(to)) { from = flip ? la : lb; to = flip ? nb : na; }
+                        if (!adj[from].Contains(to)) continue;
+                        if (rng.NextDouble() > s.laneCrossChance) continue;
+                        if (!nodes[from].nextNodeIds.Contains(nodes[to].nodeId))
+                            nodes[from].nextNodeIds.Add(nodes[to].nodeId);
+                    }
+                }
+            }
+
+            nodes[boss].kind = MapNodeKind.Boss;
+            for (int i = 0; i < n; i++)
+                if (i != boss && nodes[i].kind == MapNodeKind.Boss)
+                    nodes[i].kind = PickKind(s, rng, maxHop - 1, maxHop + 1);
+            return true;
         }
 
         /// <summary>adj[from] 裡跳數剛好是 wantLayer 的鄰居中，距離最近的那一個。</summary>

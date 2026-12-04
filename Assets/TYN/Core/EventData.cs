@@ -117,7 +117,7 @@ namespace EldritchMile.Core
         [Tooltip("ConsumeItemByTag 專用：**讓玩家自己挑**要交出哪一個（用選項框列出背包裡符合標籤的東西）。\n" +
                  "取消勾選 = 照舊自動扣。\n\n" +
                  "（2026-09-17 文案：《貪吃鬼》這類事件，要給出的食物可以自選）\n" +
-                 "⚠️ 只有事件（EventStageController）會問；別的地方套用這個效果時仍然自動扣")]
+                 "事件與遭遇（機率對話，判定成功後）都會問；別的地方套用這個效果時仍然自動扣")]
         public bool letPlayerChoose = true;
 
         /// <summary>套用前要不要先讓玩家從**牌組**挑一張（銷毀武器牌／信仰牌）。</summary>
@@ -130,7 +130,7 @@ namespace EldritchMile.Core
         public string ApplyChosenCard(CardData card)
         {
             if (card == null) return "";
-            return PlayerVitals.RemoveCardFromDeck(card) ? $"失去「{card.cardName}」" : "";
+            return PlayerVitals.RemoveCardFromDeck(card) ? $"失去「{CardNames.Of(card)}」" : "";
         }
 
         /// <summary>套用前要不要先讓玩家挑。</summary>
@@ -169,6 +169,30 @@ namespace EldritchMile.Core
             }
 
             return "失去 " + string.Join("、", names.ToArray());
+        }
+
+        /// <summary>
+        /// 這個效果是「給東西」（道具、戰利品表、金幣）的話，**不入袋**，改成放進
+        /// <paramref name="items"/>／<paramref name="money"/>，交給獎勵畫面（物資清單）讓玩家自己領。回傳 true。
+        /// 不是給東西的效果回傳 false，照舊呼叫 <see cref="Apply"/>。（2026-11-23：遭遇的結算改走物資清單）
+        /// </summary>
+        public bool TryCollectGrant(System.Collections.Generic.List<ItemStack> items, ref int money)
+        {
+            switch (kind)
+            {
+                case Kind.GrantItem:
+                    if (!string.IsNullOrEmpty(key)) items.Add(new ItemStack(key, Mathf.Max(1, amount)));
+                    return true;
+
+                case Kind.GrantFromTable:
+                    if (table != null) items.AddRange(LootService.Roll(table, new System.Random()));
+                    return true;
+
+                case Kind.GrantMoney:
+                    money += amount;
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -493,7 +517,8 @@ namespace EldritchMile.Core
             [TextArea(2, 6)]
             [Tooltip("**換到下一個畫面之後**才播的內文。留空 = 沒有。\n\n" +
                      "給「中間有黑屏、換了地方」的事件用：《任意門》傳送到別的節點之後的那一句、\n" +
-                     "《未知的祭壇》回到原本道路上的那三句。寫法跟 Result Text 一樣")]
+                     "《未知的祭壇》那三句。寫法跟 Result Text 一樣。\n\n" +
+                     "⚠️ 下一站是祭壇時，**在祭壇背景上、拿完東西之後**播完才離開祭壇（2026-11-23）")]
             public string arrivalText = "";
 
             [Tooltip("選了之後發生的事")]

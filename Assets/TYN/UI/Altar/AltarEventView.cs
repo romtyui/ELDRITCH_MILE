@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -61,6 +62,20 @@ namespace EldritchMile.UI
         public Button noButton;
 
         [TextArea(1, 2)] public string promptLine = "你願意相信嗎?";
+
+        /// <summary>
+        /// 這一次的問句（《未知的祭壇》：「要向未知的神明祈禱嗎？」）。空 = 用 <see cref="promptLine"/>。
+        /// 由 SpecialEventStageController 在 Begin 之前設，每次 Begin 用完就清掉。2026-11-27
+        /// </summary>
+        [System.NonSerialized] public string promptOverride;
+
+        /// <summary>
+        /// 選完、兩隻手收回去之後，用對話框播的幾頁敘述（一個元素一頁）——
+        /// 播完才伸手給東西。null／空 = 不播（首排那個祭壇）。
+        /// 《未知的祭壇》文案：祈禱 →「無數道非人的怪異呢喃…」三段；拒絕 →「你僅存的理性…」兩段。
+        /// </summary>
+        [System.NonSerialized] public List<string> believePages;
+        [System.NonSerialized] public List<string> refusePages;
 
         [Min(0f)] public float fadeSeconds = 0.35f;
 
@@ -169,7 +184,8 @@ namespace EldritchMile.UI
             SetGroup(captionGroup, 0f, false);
             if (yesButton != null) yesButton.gameObject.SetActive(true);
             if (noButton != null) noButton.gameObject.SetActive(true);
-            if (promptText != null) promptText.text = promptLine;
+            if (promptText != null) promptText.text = string.IsNullOrEmpty(promptOverride) ? promptLine : promptOverride;
+            promptOverride = null;
             if (eyeRoot != null) eyeRoot.anchoredPosition = eyeHome;
 
             // 1. 兩隻手伸出來 —— 這段不能互動。背景在手進來之前**先**開始壓暗
@@ -202,6 +218,9 @@ namespace EldritchMile.UI
         {
             AltarHand giver = choice == Choice.Believe ? leftHand : rightHand;
 
+            // 《未知的祭壇》拒絕 ＝ 恢復 SAN，右手沒有東西可給 —— 伸一隻空手出來反而像在給東西
+            if (choice == Choice.Refuse && refuseRestoresSan >= 0) giver = null;
+
             // 3. 問句收掉，兩隻手都收回去
             yield return Fade(promptGroup, 0f, false);
             if (leftHand != null) { leftHand.SetHovered(false); leftHand.Withdraw(); }
@@ -210,6 +229,12 @@ namespace EldritchMile.UI
 
             yield return new WaitForSecondsRealtime(HandSeconds() * 0.75f + pauseBeforeGive);
 
+            // 敘述（文案那幾段）播完才伸手 —— 對話框後面那層壓黑會擋住點牌，不能疊在一起
+            List<string> pages = choice == Choice.Believe ? believePages : refusePages;
+            believePages = null;
+            refusePages = null;
+            yield return PlayPages(pages);
+
             // 對應的那隻拿著東西伸出來
             if (choice == Choice.Believe && giftCard != null)
             {
@@ -217,10 +242,13 @@ namespace EldritchMile.UI
                 if (giftAcceptButton != null) giftAcceptButton.interactable = false;
             }
 
-            if (mood != null) mood.SetPhase(AltarMood.Phase.Granting);
-            StartCoroutine(MoveEye(eyeHome + eyeGiveOffset));
-            if (giver != null) giver.ReachToGive(0f);
-            yield return new WaitForSecondsRealtime(HandSeconds());
+            if (giver != null)
+            {
+                if (mood != null) mood.SetPhase(AltarMood.Phase.Granting);
+                StartCoroutine(MoveEye(eyeHome + eyeGiveOffset));
+                giver.ReachToGive(0f);
+                yield return new WaitForSecondsRealtime(HandSeconds());
+            }
 
             if (choice == Choice.Believe) yield return BelieveRoutine();
             else yield return RefuseRoutine();
@@ -245,6 +273,26 @@ namespace EldritchMile.UI
             flow = null;
             var h = OnFinished;
             if (h != null) h(choice);
+        }
+
+        /// <summary>用對話框一頁一頁播，等玩家點完（框關掉、佇列清空）才回來。</summary>
+        private IEnumerator PlayPages(List<string> pages)
+        {
+            PopupService popup = PopupService.Instance;
+            if (pages == null || popup == null) yield break;
+
+            bool any = false;
+            for (int i = 0; i < pages.Count; i++)
+            {
+                if (string.IsNullOrEmpty(pages[i])) continue;
+                popup.ShowText(pages[i]);
+                any = true;
+            }
+            if (!any) yield break;
+
+            popup.CloseWhenDrained();
+            yield return null;
+            while (popup != null && (popup.IsAnyOpen || popup.HasPending)) yield return null;
         }
 
         private IEnumerator BelieveRoutine()
@@ -318,13 +366,18 @@ namespace EldritchMile.UI
         [Tooltip("《未知的祭壇》拒絕時的字幕。{0} = 恢復的 SAN")]
         public string refuseSanLine = "僅存的理性讓你找回了自我。（恢復 {0} 點 SAN）";
 
+        /// <summary>這一次用的 SAN 字幕（《未知的祭壇》文案：「你恢復了{0}點SAN。」）。空 = 用 <see cref="refuseSanLine"/>。</summary>
+        [System.NonSerialized] public string refuseSanLineOverride;
+
         private IEnumerator RefuseRoutine()
         {
             if (refuseRestoresSan >= 0)
             {
                 if (EldritchMile.Core.PlayerVitals.IsReady && refuseRestoresSan > 0)
                     EldritchMile.Core.PlayerVitals.RestoreSan(refuseRestoresSan);
-                ShowCaption(string.Format(refuseSanLine, refuseRestoresSan));
+                string line = string.IsNullOrEmpty(refuseSanLineOverride) ? refuseSanLine : refuseSanLineOverride;
+                refuseSanLineOverride = null;
+                ShowCaption(string.Format(line, refuseRestoresSan));
                 yield return Fade(captionGroup, 1f, false);
                 float t = 0f;
                 while (t < 2f) { t += Time.unscaledDeltaTime; yield return null; }

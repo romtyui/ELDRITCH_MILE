@@ -41,7 +41,54 @@ public class SpecialEventStageController : ChoiceStageController
 
         [Tooltip("選了之後說的話。留空則用預設格式")]
         [TextArea(2, 3)] public string takenText = "";
+
+        [Tooltip("這張牌是哪一種【信仰】（深淵、豐饒…）。《未知的祭壇》的結算句「【{0}】的【信仰】進入了你的牌庫。」用這個。\n" +
+                 "留空 = 用卡名")]
+        public string faithType = "";
+
+        [Tooltip("《未知的祭壇》祈禱後、牌出現之前，這種信仰專屬的那一句（文案：「此處根據抽到的信仰類型放出該信仰對應的句子」）。\n" +
+                 "留空 = 不播")]
+        [TextArea(2, 3)] public string faithLine = "";
     }
+
+    [Header("《未知的祭壇》文案（事件叫出來的祭壇才用；2026-11-27 文案定稿）")]
+    [Tooltip("祭壇房一進來、手伸出來之前播的幾句（一個元素一頁）。\n" +
+             "首排那個祭壇不用這些 —— 它照 Skip Intro Lines 的設定")]
+    [TextArea(2, 4)]
+    public List<string> eventAltarIntro = new List<string>
+    {
+        "當你重新張開雙眼，\n就已經置身在熟悉又陌生的房間當中。",
+        "沉重的空氣，以及褻瀆般的粗糙祭壇出現在你的面前。\n你感受到某種粘稠···期待的目光，令人不寒而慄。",
+    };
+
+    [Tooltip("兩隻手伸出來之後的問句")]
+    public string eventAltarPrompt = "要向未知的神明祈禱嗎？";
+
+    [Tooltip("選「祈禱」之後、牌出現之前播的幾頁。接著會播該信仰的 Faith Line（有填的話）")]
+    [TextArea(2, 4)]
+    public List<string> eventAltarBelieve = new List<string>
+    {
+        "無數道非人的怪異呢喃瞬間湧入你的腦海中，\n那些聲音爭先恐後地在你的腦中發出瘋狂的迴響，",
+        "忽然，一道不可名狀的帷幕驟然降臨，\n包裹著你的肉體、你的生命···乃至靈魂深處。",
+        "結果已經注定，腦內彷彿響起讚嘆般的喝彩，\n來自不可視深域的外來之物成為了你的力量。",
+    };
+
+    [Tooltip("收下牌之後的結算。{0} = Offer 的 Faith Type")]
+    public string eventAltarBelieveSettlement = "【{0}】的【信仰】進入了你的牌庫。";
+
+    [Tooltip("選「拒絕」之後播的幾頁，播完才出 SAN 那句")]
+    [TextArea(2, 4)]
+    public List<string> eventAltarRefuse = new List<string>
+    {
+        "你僅存的理性如刀刃般割斷了那令人不安的目光。\n在那一瞬間，房間內的壓迫感彷彿驟然消散。",
+        "儘管或許微不足道，\n但你依舊堅信自己手中所掌握的力量。",
+    };
+
+    [Tooltip("拒絕的 SAN 結算。{0} = 恢復的 SAN")]
+    public string eventAltarRefuseSan = "你恢復了{0}點SAN。";
+
+    /// <summary>這一次是《未知的祭壇》（事件叫出來的）。OnPrepare 讀 PendingRefuseSan 決定。</summary>
+    private bool eventAltar;
 
     [Header("祭壇演出（2026-10-13 改版：YES 左手給神牌、NO 右手給獎勵）")]
     [Tooltip("接上去就改用祭壇的兩隻手來選，不再用對話框的三個選項。"
@@ -78,6 +125,17 @@ public class SpecialEventStageController : ChoiceStageController
     protected override void OnPrepare(RunContext context)
     {
         run = context;
+
+        // 《未知的祭壇》：文案有自己的開場（「當你重新張開雙眼…」），播完才伸手。
+        // 開場白由基底類別用對話框播、播完才叫 ShowOptions —— 那時框已經關了，不會擋到 YES / NO
+        eventAltar = altarView != null && PendingRefuseSan >= 0;
+        if (eventAltar)
+        {
+            introLines = new List<Line>();
+            foreach (string s in eventAltarIntro)
+                if (!string.IsNullOrEmpty(s)) introLines.Add(new Line { text = s });
+            return;
+        }
 
         // 換一份空的，不要去動原本那個 List —— 這是 prefab 實例，
         // 但清掉共用的 List 還是容易在編輯器裡造成「我明明填了卻不見了」的困惑
@@ -119,6 +177,15 @@ public class SpecialEventStageController : ChoiceStageController
             CardVisualData visual = gift != null && gift.battleCard != null ? gift.battleCard.visualData : null;
             altarView.refuseRestoresSan = PendingRefuseSan;
             PendingRefuseSan = -1;
+            if (eventAltar)
+            {
+                altarView.promptOverride = eventAltarPrompt;
+                var believe = new List<string>(eventAltarBelieve);
+                if (gift != null && !string.IsNullOrEmpty(gift.faithLine)) believe.Add(gift.faithLine);
+                altarView.believePages = believe;
+                altarView.refusePages = new List<string>(eventAltarRefuse);
+                altarView.refuseSanLineOverride = eventAltarRefuseSan;
+            }
             altarView.Begin(visual, run);
             return;
         }
@@ -176,6 +243,7 @@ public class SpecialEventStageController : ChoiceStageController
         }
 
         Debug.Log("[特殊事件] 玩家沒有相信祭壇，從右手挑了獎勵");
+        outroTailLines.Clear();
         BeginOutro();
     }
 
@@ -220,9 +288,12 @@ public class SpecialEventStageController : ChoiceStageController
                       $"（現在 {run?.exploreDeck.Count} 張）");
         }
 
-        string text = !string.IsNullOrEmpty(o.takenText)
-            ? o.takenText
-            : string.Format(defaultTakenFormat, CardNameOf(o));
+        // 《未知的祭壇》：劇情在牌出現之前就播完了（AltarEventView.believePages），這裡只剩結算那一句
+        string text = eventAltar
+            ? string.Format(eventAltarBelieveSettlement, FaithNameOf(o))
+            : !string.IsNullOrEmpty(o.takenText)
+                ? o.takenText
+                : string.Format(defaultTakenFormat, CardNameOf(o));
 
         string body, settlement;
         SplitSettlement(text, out body, out settlement);
@@ -275,11 +346,20 @@ public class SpecialEventStageController : ChoiceStageController
         settlement = norm.Substring(cut + 2).Trim();
     }
 
+    /// <summary>結算句的信仰名：Offer 有填 Faith Type 就用它，沒有就照卡名推（ocean_god → 深淵）。</summary>
+    private static string FaithNameOf(Offer o)
+    {
+        if (o == null) return "";
+        if (!string.IsNullOrEmpty(o.faithType)) return o.faithType;
+        string f = CardNames.FaithOf(o.battleCard);
+        return !string.IsNullOrEmpty(f) ? f : CardNameOf(o);
+    }
+
     /// <summary>選項上顯示的卡名。戰鬥牌優先 —— 神牌事件給的就是它。</summary>
     private static string CardNameOf(Offer o)
     {
         if (o == null) return "";
-        if (o.battleCard != null) return o.battleCard.cardName;
+        if (o.battleCard != null) return CardNames.Of(o.battleCard);
         return o.card != null ? o.card.cardName : "";
     }
 }

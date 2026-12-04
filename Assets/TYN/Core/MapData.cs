@@ -32,6 +32,13 @@ namespace EldritchMile.Core
 
         /// <summary>休息：回復 HP 或回復 SAN，二選一。2026-10-25 追加</summary>
         Rest = 7,
+
+        /// <summary>
+        /// 故事事件：這一站**就是**一段事件（從 EventLibrary 抽，不擲機率）。2026-11-27 討論追加 ——
+        /// 以前事件是插在任何節點前面的（連戰鬥前都會跳出來），改成有自己的節點。
+        /// ⚠️ 名字容易跟 <see cref="Event"/> 搞混：那一個其實是「探索房」（開寶箱），歷史因素沒改名。
+        /// </summary>
+        StoryEvent = 8,
     }
 
     /// <summary>

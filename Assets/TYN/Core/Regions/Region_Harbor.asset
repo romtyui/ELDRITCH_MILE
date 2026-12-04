@@ -15,21 +15,19 @@ MonoBehaviour:
   regionId: harbor
   displayName: "\u6E2F\u53E3"
   worldCell: {x: 0, y: 0}
-  mapSettings: {fileID: 0}
-  groundTexture: {fileID: 0}
+  mapSettings: {fileID: 11400000, guid: 198f3f149ee61a94294d53f91ff8a4ef, type: 2}
+  groundTexture: {fileID: 2800000, guid: fd533d990149e9d4491f57f505ba357e, type: 3}
   encounterPool: {fileID: 0}
   shopStock: {fileID: 0}
-  battleBackground: {fileID: 0}
-  bossBattleBackground: {fileID: 0}
+  battleBackground: {fileID: 21300000, guid: 8abe2c598bd13b8498197859ed222bd3, type: 3}
+  bossBattleBackground: {fileID: 21300000, guid: 2764ed163f806a044b2797c4b3cc5893, type: 3}
   battleEncounterPool: {fileID: 11400000, guid: 13f5cf0799ec5e042b125c85a3849e23, type: 2}
+  bossFormation: {fileID: 11400000, guid: 5f7ae470a10f9e649bada05b2484acb2, type: 2}
   earlyBattles: 3
   weightEarly: 1
   weightLater: 2
   weightElite: 3
   weightBoss: 5
-  exits:
-  - target: {fileID: 11400000, guid: 983bbc8ee5a458c4ab9a784521f21d6d, type: 2}
-    chance: 1
-  - target: {fileID: 11400000, guid: d3bccb495f84f9c45a60090cd343aa4a, type: 2}
-    chance: 1
+  exits: []
   travelReady: 1
+  nextRegion: {fileID: 11400000, guid: 04ca420aab8a6804abe2fde0a98d593c, type: 2}
