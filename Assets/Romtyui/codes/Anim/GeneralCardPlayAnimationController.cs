@@ -298,8 +298,15 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
     // =========================================================
 
     [Header("Outro")]
+    [Tooltip("飛向棄牌堆時的拋物線高度。設為 0 時直線移動。")]
+    public float discardFlightArcHeight = 80f;
+
     [Tooltip("消失時的 XY 縮放")]
     public Vector2 disappearScale = new Vector2(0.75f, 0.75f);
+    [Header("Discard Flight")]
+    [Tooltip("一般卡片效果結算完成後，飛往的棄牌堆位置。")]
+    public RectTransform discardTargetPoint;
+
 
     // =========================================================
     // Animation Root
@@ -1039,24 +1046,27 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
 
     public IEnumerator PlayOutro(CardViewUI cardView)
     {
-        if (cardView == null)
-            yield break;
+        if (cardView == null) yield break;
 
         RectTransform cardRect = cardView.transform as RectTransform;
 
-        if (cardRect == null)
-            yield break;
+        if (cardRect == null) yield break;
 
         CanvasGroup canvasGroup = cardView.GetComponent<CanvasGroup>();
 
-        if (canvasGroup == null)
-            canvasGroup = cardView.gameObject.AddComponent<CanvasGroup>();
+        if (canvasGroup == null) canvasGroup = cardView.gameObject.AddComponent<CanvasGroup>();
 
+        Vector3 startPosition = cardRect.localPosition;
         Vector3 startScale = cardRect.localScale;
         Vector3 targetScale = new Vector3(disappearScale.x, disappearScale.y, 1f);
 
         float startAlpha = canvasGroup.alpha;
         float elapsed = 0f;
+
+        if (discardTargetPoint == null)
+        {
+            Debug.LogWarning("[GeneralCardPlayAnimationController] Discard Target Point 未指定，沿用原本的縮放淡出。");
+        }
 
         /*
          * 原本 Outro 功能保留：
@@ -1064,17 +1074,41 @@ public class GeneralCardPlayAnimationController : MonoBehaviour
          * Scale ↓
          * Alpha ↓
          */
+
+        // 增加飛向棄牌堆的移動，位置換算到卡牌目前父物件的座標。
         while (elapsed < fadeDuration)
         {
+            if (cardRect == null || canvasGroup == null) yield break;
+
             elapsed += Time.unscaledDeltaTime;
 
             float t = fadeDuration <= 0f ? 1f : Mathf.Clamp01(elapsed / fadeDuration);
             float smoothT = Smooth01(t);
 
+            if (discardTargetPoint != null)
+            {
+                Vector3 targetPosition = cardRect.parent != null ? cardRect.parent.InverseTransformPoint(discardTargetPoint.position) : discardTargetPoint.position;
+
+                // 以線性進度移動，再加入拋物線高度；起點與終點的額外高度皆為 0。
+                Vector3 position = Vector3.Lerp(startPosition, targetPosition, t);
+                float arcOffset = 4f * discardFlightArcHeight * t * (1f - t);
+
+                position.y += arcOffset;
+
+                cardRect.localPosition = position;
+            }
+
             cardRect.localScale = Vector3.Lerp(startScale, targetScale, smoothT);
             canvasGroup.alpha = Mathf.Lerp(startAlpha, 0f, smoothT);
 
             yield return null;
+        }
+
+        if (cardRect == null || canvasGroup == null) yield break;
+
+        if (discardTargetPoint != null)
+        {
+            cardRect.localPosition = cardRect.parent != null ? cardRect.parent.InverseTransformPoint(discardTargetPoint.position) : discardTargetPoint.position;
         }
 
         cardRect.localScale = targetScale;

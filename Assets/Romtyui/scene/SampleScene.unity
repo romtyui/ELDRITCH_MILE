@@ -3365,8 +3365,8 @@ MonoBehaviour:
   discardEndScale: 0.15
   discardArcHeight: 80
   discardSelectionText: {fileID: 0}
-  discardSelectionPromptFadeDuration: 0.22
-  discardConfirmDuration: 0.16
+  discardSelectionPromptFadeDuration: 0.11
+  discardConfirmDuration: 0.06
   discardConfirmScaleAmount: 0.08
   exchangePresentation: {fileID: 1791172260}
 --- !u!1 &135236400
@@ -4858,6 +4858,7 @@ Transform:
   - {fileID: 1461659478}
   - {fileID: 223317061}
   - {fileID: 1663680721}
+  - {fileID: 1114764937}
   m_Father: {fileID: 499606085}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &169602314
@@ -15379,7 +15380,6 @@ Transform:
   - {fileID: 448541804}
   - {fileID: 1078236896}
   - {fileID: 167927395}
-  - {fileID: 1114764937}
   - {fileID: 378877623}
   - {fileID: 629585181}
   m_Father: {fileID: 0}
@@ -24321,7 +24321,9 @@ MonoBehaviour:
   flashInDuration: 0.05
   flashMiddleAlpha: 0.25
   flashRecoverDuration: 0.08
+  discardFlightArcHeight: 80
   disappearScale: {x: 0.75, y: 0.75}
+  discardTargetPoint: {fileID: 2079750605}
 --- !u!114 &769923253
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -26443,7 +26445,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
   m_Color: {r: 0, g: 0, b: 0, a: 0.8352941}
-  m_RaycastTarget: 0
+  m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
@@ -36241,13 +36243,13 @@ Transform:
   m_GameObject: {fileID: 1114764936}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 26.32932, y: -12.59543, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1238208735}
   - {fileID: 1499612220}
-  m_Father: {fileID: 499606085}
+  m_Father: {fileID: 167927395}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1115825681
 GameObject:

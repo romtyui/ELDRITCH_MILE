@@ -9,175 +9,122 @@ public class GeneralCardPlayAnimationControllerEditor : Editor
 
     private SerializedProperty animationType;
 
-
     // =========================================================
     // Common
     // =========================================================
 
     private SerializedProperty animationRoot;
-
     private SerializedProperty playedCardPosition;
-
     private SerializedProperty displayScale;
-
     private SerializedProperty moveDuration;
-
     private SerializedProperty holdDuration;
-
     private SerializedProperty fadeDuration;
-
 
     // =========================================================
     // Default
     // =========================================================
 
     private SerializedProperty punchScale;
-
     private SerializedProperty punchDuration;
-
 
     // =========================================================
     // Fast
     // =========================================================
 
     private SerializedProperty fastStretchScale;
-
     private SerializedProperty fastSettleDuration;
-
 
     // =========================================================
     // Heavy
     // =========================================================
 
     private SerializedProperty heavyChargeScale;
-
     private SerializedProperty heavyImpactScale;
-
     private SerializedProperty heavyChargeDuration;
-
     private SerializedProperty heavyImpactDuration;
-
     private SerializedProperty heavyRecoverDuration;
-
 
     // =========================================================
     // Bounce
     // =========================================================
 
     private SerializedProperty bounceHeight;
-
     private SerializedProperty bounceUpDuration;
-
     private SerializedProperty bounceDownDuration;
-
     private SerializedProperty bounceRecoverDuration;
-
     private SerializedProperty bounceUpScale;
-
     private SerializedProperty bounceSquashScale;
-
 
     // =========================================================
     // Shake
     // =========================================================
 
     private SerializedProperty shakeDuration;
-
     private SerializedProperty shakeAmount;
-
     private SerializedProperty shakeRotation;
-
     private SerializedProperty shakeScale;
-
 
     // =========================================================
     // PopIn
     // =========================================================
 
     private SerializedProperty popStartScale;
-
     private SerializedProperty popOvershootScale;
-
     private SerializedProperty popInDuration;
-
     private SerializedProperty popRecoverDuration;
-
 
     // =========================================================
     // DropDown
     // =========================================================
 
     private SerializedProperty dropStartHeight;
-
     private SerializedProperty dropDuration;
-
     private SerializedProperty dropSquashScale;
-
     private SerializedProperty dropRecoverDuration;
-
 
     // =========================================================
     // SpinIn
     // =========================================================
 
     private SerializedProperty spinStartRotation;
-
     private SerializedProperty spinStartScale;
-
     private SerializedProperty spinDuration;
-
 
     // =========================================================
     // Flip
     // =========================================================
 
     private SerializedProperty flipStartXScale;
-
     private SerializedProperty flipOvershootX;
-
     private SerializedProperty flipOpenDuration;
-
     private SerializedProperty flipRecoverDuration;
-
 
     // =========================================================
     // Slam
     // =========================================================
 
     private SerializedProperty slamStartHeight;
-
     private SerializedProperty slamDownDuration;
-
     private SerializedProperty slamOvershootDistance;
-
     private SerializedProperty slamImpactScale;
-
     private SerializedProperty slamBounceHeight;
-
     private SerializedProperty slamBounceDuration;
-
     private SerializedProperty slamRecoverDuration;
-
 
     // =========================================================
     // Flash
     // =========================================================
 
     private SerializedProperty flashStartScale;
-
     private SerializedProperty flashInDuration;
-
     private SerializedProperty flashMiddleAlpha;
-
     private SerializedProperty flashRecoverDuration;
-
 
     // =========================================================
     // Outro
     // =========================================================
 
     private SerializedProperty disappearScale;
-
 
     // =========================================================
     // OnEnable
@@ -189,337 +136,125 @@ public class GeneralCardPlayAnimationControllerEditor : Editor
         // Animation Type
         // -----------------------------------------------------
 
-        animationType =
-            serializedObject.FindProperty(
-                "animationType"
-            );
-
+        animationType = serializedObject.FindProperty("animationType");
 
         // -----------------------------------------------------
         // Common
         // -----------------------------------------------------
 
-        animationRoot =
-            serializedObject.FindProperty(
-                "animationRoot"
-            );
-
-        playedCardPosition =
-            serializedObject.FindProperty(
-                "playedCardPosition"
-            );
-
-        displayScale =
-            serializedObject.FindProperty(
-                "displayScale"
-            );
-
-        moveDuration =
-            serializedObject.FindProperty(
-                "moveDuration"
-            );
-
-        holdDuration =
-            serializedObject.FindProperty(
-                "holdDuration"
-            );
-
-        fadeDuration =
-            serializedObject.FindProperty(
-                "fadeDuration"
-            );
-
+        animationRoot = serializedObject.FindProperty("animationRoot");
+        playedCardPosition = serializedObject.FindProperty("playedCardPosition");
+        displayScale = serializedObject.FindProperty("displayScale");
+        moveDuration = serializedObject.FindProperty("moveDuration");
+        holdDuration = serializedObject.FindProperty("holdDuration");
+        fadeDuration = serializedObject.FindProperty("fadeDuration");
 
         // -----------------------------------------------------
         // Default
         // -----------------------------------------------------
 
-        punchScale =
-            serializedObject.FindProperty(
-                "punchScale"
-            );
-
-        punchDuration =
-            serializedObject.FindProperty(
-                "punchDuration"
-            );
-
+        punchScale = serializedObject.FindProperty("punchScale");
+        punchDuration = serializedObject.FindProperty("punchDuration");
 
         // -----------------------------------------------------
         // Fast
         // -----------------------------------------------------
 
-        fastStretchScale =
-            serializedObject.FindProperty(
-                "fastStretchScale"
-            );
-
-        fastSettleDuration =
-            serializedObject.FindProperty(
-                "fastSettleDuration"
-            );
-
+        fastStretchScale = serializedObject.FindProperty("fastStretchScale");
+        fastSettleDuration = serializedObject.FindProperty("fastSettleDuration");
 
         // -----------------------------------------------------
         // Heavy
         // -----------------------------------------------------
 
-        heavyChargeScale =
-            serializedObject.FindProperty(
-                "heavyChargeScale"
-            );
-
-        heavyImpactScale =
-            serializedObject.FindProperty(
-                "heavyImpactScale"
-            );
-
-        heavyChargeDuration =
-            serializedObject.FindProperty(
-                "heavyChargeDuration"
-            );
-
-        heavyImpactDuration =
-            serializedObject.FindProperty(
-                "heavyImpactDuration"
-            );
-
-        heavyRecoverDuration =
-            serializedObject.FindProperty(
-                "heavyRecoverDuration"
-            );
-
+        heavyChargeScale = serializedObject.FindProperty("heavyChargeScale");
+        heavyImpactScale = serializedObject.FindProperty("heavyImpactScale");
+        heavyChargeDuration = serializedObject.FindProperty("heavyChargeDuration");
+        heavyImpactDuration = serializedObject.FindProperty("heavyImpactDuration");
+        heavyRecoverDuration = serializedObject.FindProperty("heavyRecoverDuration");
 
         // -----------------------------------------------------
         // Bounce
         // -----------------------------------------------------
 
-        bounceHeight =
-            serializedObject.FindProperty(
-                "bounceHeight"
-            );
-
-        bounceUpDuration =
-            serializedObject.FindProperty(
-                "bounceUpDuration"
-            );
-
-        bounceDownDuration =
-            serializedObject.FindProperty(
-                "bounceDownDuration"
-            );
-
-        bounceRecoverDuration =
-            serializedObject.FindProperty(
-                "bounceRecoverDuration"
-            );
-
-        bounceUpScale =
-            serializedObject.FindProperty(
-                "bounceUpScale"
-            );
-
-        bounceSquashScale =
-            serializedObject.FindProperty(
-                "bounceSquashScale"
-            );
-
+        bounceHeight = serializedObject.FindProperty("bounceHeight");
+        bounceUpDuration = serializedObject.FindProperty("bounceUpDuration");
+        bounceDownDuration = serializedObject.FindProperty("bounceDownDuration");
+        bounceRecoverDuration = serializedObject.FindProperty("bounceRecoverDuration");
+        bounceUpScale = serializedObject.FindProperty("bounceUpScale");
+        bounceSquashScale = serializedObject.FindProperty("bounceSquashScale");
 
         // -----------------------------------------------------
         // Shake
         // -----------------------------------------------------
 
-        shakeDuration =
-            serializedObject.FindProperty(
-                "shakeDuration"
-            );
-
-        shakeAmount =
-            serializedObject.FindProperty(
-                "shakeAmount"
-            );
-
-        shakeRotation =
-            serializedObject.FindProperty(
-                "shakeRotation"
-            );
-
-        shakeScale =
-            serializedObject.FindProperty(
-                "shakeScale"
-            );
-
+        shakeDuration = serializedObject.FindProperty("shakeDuration");
+        shakeAmount = serializedObject.FindProperty("shakeAmount");
+        shakeRotation = serializedObject.FindProperty("shakeRotation");
+        shakeScale = serializedObject.FindProperty("shakeScale");
 
         // -----------------------------------------------------
         // PopIn
         // -----------------------------------------------------
 
-        popStartScale =
-            serializedObject.FindProperty(
-                "popStartScale"
-            );
-
-        popOvershootScale =
-            serializedObject.FindProperty(
-                "popOvershootScale"
-            );
-
-        popInDuration =
-            serializedObject.FindProperty(
-                "popInDuration"
-            );
-
-        popRecoverDuration =
-            serializedObject.FindProperty(
-                "popRecoverDuration"
-            );
-
+        popStartScale = serializedObject.FindProperty("popStartScale");
+        popOvershootScale = serializedObject.FindProperty("popOvershootScale");
+        popInDuration = serializedObject.FindProperty("popInDuration");
+        popRecoverDuration = serializedObject.FindProperty("popRecoverDuration");
 
         // -----------------------------------------------------
         // DropDown
         // -----------------------------------------------------
 
-        dropStartHeight =
-            serializedObject.FindProperty(
-                "dropStartHeight"
-            );
-
-        dropDuration =
-            serializedObject.FindProperty(
-                "dropDuration"
-            );
-
-        dropSquashScale =
-            serializedObject.FindProperty(
-                "dropSquashScale"
-            );
-
-        dropRecoverDuration =
-            serializedObject.FindProperty(
-                "dropRecoverDuration"
-            );
-
+        dropStartHeight = serializedObject.FindProperty("dropStartHeight");
+        dropDuration = serializedObject.FindProperty("dropDuration");
+        dropSquashScale = serializedObject.FindProperty("dropSquashScale");
+        dropRecoverDuration = serializedObject.FindProperty("dropRecoverDuration");
 
         // -----------------------------------------------------
         // SpinIn
         // -----------------------------------------------------
 
-        spinStartRotation =
-            serializedObject.FindProperty(
-                "spinStartRotation"
-            );
-
-        spinStartScale =
-            serializedObject.FindProperty(
-                "spinStartScale"
-            );
-
-        spinDuration =
-            serializedObject.FindProperty(
-                "spinDuration"
-            );
-
+        spinStartRotation = serializedObject.FindProperty("spinStartRotation");
+        spinStartScale = serializedObject.FindProperty("spinStartScale");
+        spinDuration = serializedObject.FindProperty("spinDuration");
 
         // -----------------------------------------------------
         // Flip
         // -----------------------------------------------------
 
-        flipStartXScale =
-            serializedObject.FindProperty(
-                "flipStartXScale"
-            );
-
-        flipOvershootX =
-            serializedObject.FindProperty(
-                "flipOvershootX"
-            );
-
-        flipOpenDuration =
-            serializedObject.FindProperty(
-                "flipOpenDuration"
-            );
-
-        flipRecoverDuration =
-            serializedObject.FindProperty(
-                "flipRecoverDuration"
-            );
-
+        flipStartXScale = serializedObject.FindProperty("flipStartXScale");
+        flipOvershootX = serializedObject.FindProperty("flipOvershootX");
+        flipOpenDuration = serializedObject.FindProperty("flipOpenDuration");
+        flipRecoverDuration = serializedObject.FindProperty("flipRecoverDuration");
 
         // -----------------------------------------------------
         // Slam
         // -----------------------------------------------------
 
-        slamStartHeight =
-            serializedObject.FindProperty(
-                "slamStartHeight"
-            );
-
-        slamDownDuration =
-            serializedObject.FindProperty(
-                "slamDownDuration"
-            );
-
-        slamOvershootDistance =
-            serializedObject.FindProperty(
-                "slamOvershootDistance"
-            );
-
-        slamImpactScale =
-            serializedObject.FindProperty(
-                "slamImpactScale"
-            );
-
-        slamBounceHeight =
-            serializedObject.FindProperty(
-                "slamBounceHeight"
-            );
-
-        slamBounceDuration =
-            serializedObject.FindProperty(
-                "slamBounceDuration"
-            );
-
-        slamRecoverDuration =
-            serializedObject.FindProperty(
-                "slamRecoverDuration"
-            );
-
+        slamStartHeight = serializedObject.FindProperty("slamStartHeight");
+        slamDownDuration = serializedObject.FindProperty("slamDownDuration");
+        slamOvershootDistance = serializedObject.FindProperty("slamOvershootDistance");
+        slamImpactScale = serializedObject.FindProperty("slamImpactScale");
+        slamBounceHeight = serializedObject.FindProperty("slamBounceHeight");
+        slamBounceDuration = serializedObject.FindProperty("slamBounceDuration");
+        slamRecoverDuration = serializedObject.FindProperty("slamRecoverDuration");
 
         // -----------------------------------------------------
         // Flash
         // -----------------------------------------------------
 
-        flashStartScale =
-            serializedObject.FindProperty(
-                "flashStartScale"
-            );
-
-        flashInDuration =
-            serializedObject.FindProperty(
-                "flashInDuration"
-            );
-
-        flashMiddleAlpha =
-            serializedObject.FindProperty(
-                "flashMiddleAlpha"
-            );
-
-        flashRecoverDuration =
-            serializedObject.FindProperty(
-                "flashRecoverDuration"
-            );
-
+        flashStartScale = serializedObject.FindProperty("flashStartScale");
+        flashInDuration = serializedObject.FindProperty("flashInDuration");
+        flashMiddleAlpha = serializedObject.FindProperty("flashMiddleAlpha");
+        flashRecoverDuration = serializedObject.FindProperty("flashRecoverDuration");
 
         // -----------------------------------------------------
         // Outro
         // -----------------------------------------------------
 
-        disappearScale =
-            serializedObject.FindProperty(
-                "disappearScale"
-            );
+        disappearScale = serializedObject.FindProperty("disappearScale");
     }
-
 
     // =========================================================
     // Inspector
@@ -529,75 +264,36 @@ public class GeneralCardPlayAnimationControllerEditor : Editor
     {
         serializedObject.Update();
 
-
         // =====================================================
         // Animation Type
         // =====================================================
 
-        DrawSectionTitle(
-            "Animation Type"
-        );
+        DrawSectionTitle("Animation Type");
 
-        EditorGUILayout.PropertyField(
-            animationType
-        );
-
+        EditorGUILayout.PropertyField(animationType);
 
         EditorGUILayout.Space(8f);
-
 
         // =====================================================
         // Common
         // =====================================================
 
-        DrawSectionTitle(
-            "Common Settings"
-        );
+        DrawSectionTitle("Common Settings");
 
-
-        EditorGUILayout.PropertyField(
-            animationRoot
-        );
-
-
-        EditorGUILayout.PropertyField(
-            playedCardPosition
-        );
-
-
-        EditorGUILayout.PropertyField(
-            displayScale
-        );
-
-
-        EditorGUILayout.PropertyField(
-            moveDuration
-        );
-
-
-        EditorGUILayout.PropertyField(
-            holdDuration
-        );
-
-
-        EditorGUILayout.PropertyField(
-            fadeDuration
-        );
-
+        EditorGUILayout.PropertyField(animationRoot);
+        EditorGUILayout.PropertyField(playedCardPosition);
+        EditorGUILayout.PropertyField(displayScale);
+        EditorGUILayout.PropertyField(moveDuration);
+        EditorGUILayout.PropertyField(holdDuration);
+        EditorGUILayout.PropertyField(fadeDuration);
 
         EditorGUILayout.Space(8f);
 
-
         // =====================================================
-        // �ثe��ܪ� Animation Type
+        // 目前選擇的 Animation Type
         // =====================================================
 
-        GeneralCardPlayAnimationType currentType =
-            (
-                GeneralCardPlayAnimationType
-            )
-            animationType.enumValueIndex;
-
+        GeneralCardPlayAnimationType currentType = (GeneralCardPlayAnimationType)animationType.enumValueIndex;
 
         switch (currentType)
         {
@@ -606,411 +302,208 @@ public class GeneralCardPlayAnimationControllerEditor : Editor
             // =================================================
 
             case GeneralCardPlayAnimationType.Default:
+                DrawSectionTitle("Default Settings");
 
-                DrawSectionTitle(
-                    "Default Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    punchScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    punchDuration
-                );
+                EditorGUILayout.PropertyField(punchScale);
+                EditorGUILayout.PropertyField(punchDuration);
 
                 break;
-
 
             // =================================================
             // Fast
             // =================================================
 
             case GeneralCardPlayAnimationType.Fast:
+                DrawSectionTitle("Fast Settings");
 
-                DrawSectionTitle(
-                    "Fast Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    fastStretchScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    fastSettleDuration
-                );
+                EditorGUILayout.PropertyField(fastStretchScale);
+                EditorGUILayout.PropertyField(fastSettleDuration);
 
                 break;
-
 
             // =================================================
             // Heavy
             // =================================================
 
             case GeneralCardPlayAnimationType.Heavy:
+                DrawSectionTitle("Heavy Settings");
 
-                DrawSectionTitle(
-                    "Heavy Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    heavyChargeScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    heavyImpactScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    heavyChargeDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    heavyImpactDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    heavyRecoverDuration
-                );
+                EditorGUILayout.PropertyField(heavyChargeScale);
+                EditorGUILayout.PropertyField(heavyImpactScale);
+                EditorGUILayout.PropertyField(heavyChargeDuration);
+                EditorGUILayout.PropertyField(heavyImpactDuration);
+                EditorGUILayout.PropertyField(heavyRecoverDuration);
 
                 break;
-
 
             // =================================================
             // Bounce
             // =================================================
 
             case GeneralCardPlayAnimationType.Bounce:
+                DrawSectionTitle("Bounce Settings");
 
-                DrawSectionTitle(
-                    "Bounce Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceHeight
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceUpDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceDownDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceRecoverDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceUpScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    bounceSquashScale
-                );
+                EditorGUILayout.PropertyField(bounceHeight);
+                EditorGUILayout.PropertyField(bounceUpDuration);
+                EditorGUILayout.PropertyField(bounceDownDuration);
+                EditorGUILayout.PropertyField(bounceRecoverDuration);
+                EditorGUILayout.PropertyField(bounceUpScale);
+                EditorGUILayout.PropertyField(bounceSquashScale);
 
                 break;
-
 
             // =================================================
             // Shake
             // =================================================
 
             case GeneralCardPlayAnimationType.Shake:
+                DrawSectionTitle("Shake Settings");
 
-                DrawSectionTitle(
-                    "Shake Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    shakeDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    shakeAmount
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    shakeRotation
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    shakeScale
-                );
+                EditorGUILayout.PropertyField(shakeDuration);
+                EditorGUILayout.PropertyField(shakeAmount);
+                EditorGUILayout.PropertyField(shakeRotation);
+                EditorGUILayout.PropertyField(shakeScale);
 
                 break;
-
 
             // =================================================
             // PopIn
             // =================================================
 
             case GeneralCardPlayAnimationType.PopIn:
+                DrawSectionTitle("Pop In Settings");
 
-                DrawSectionTitle(
-                    "Pop In Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    popStartScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    popOvershootScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    popInDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    popRecoverDuration
-                );
+                EditorGUILayout.PropertyField(popStartScale);
+                EditorGUILayout.PropertyField(popOvershootScale);
+                EditorGUILayout.PropertyField(popInDuration);
+                EditorGUILayout.PropertyField(popRecoverDuration);
 
                 break;
-
 
             // =================================================
             // DropDown
             // =================================================
 
             case GeneralCardPlayAnimationType.DropDown:
+                DrawSectionTitle("Drop Down Settings");
 
-                DrawSectionTitle(
-                    "Drop Down Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    dropStartHeight
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    dropDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    dropSquashScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    dropRecoverDuration
-                );
+                EditorGUILayout.PropertyField(dropStartHeight);
+                EditorGUILayout.PropertyField(dropDuration);
+                EditorGUILayout.PropertyField(dropSquashScale);
+                EditorGUILayout.PropertyField(dropRecoverDuration);
 
                 break;
-
 
             // =================================================
             // SpinIn
             // =================================================
 
             case GeneralCardPlayAnimationType.SpinIn:
+                DrawSectionTitle("Spin In Settings");
 
-                DrawSectionTitle(
-                    "Spin In Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    spinStartRotation
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    spinStartScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    spinDuration
-                );
+                EditorGUILayout.PropertyField(spinStartRotation);
+                EditorGUILayout.PropertyField(spinStartScale);
+                EditorGUILayout.PropertyField(spinDuration);
 
                 break;
-
 
             // =================================================
             // Flip
             // =================================================
 
             case GeneralCardPlayAnimationType.Flip:
+                DrawSectionTitle("Flip Settings");
 
-                DrawSectionTitle(
-                    "Flip Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flipStartXScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flipOvershootX
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flipOpenDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flipRecoverDuration
-                );
+                EditorGUILayout.PropertyField(flipStartXScale);
+                EditorGUILayout.PropertyField(flipOvershootX);
+                EditorGUILayout.PropertyField(flipOpenDuration);
+                EditorGUILayout.PropertyField(flipRecoverDuration);
 
                 break;
-
 
             // =================================================
             // Slam
             // =================================================
 
             case GeneralCardPlayAnimationType.Slam:
+                DrawSectionTitle("Slam Settings");
 
-                DrawSectionTitle(
-                    "Slam Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamStartHeight
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamDownDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamOvershootDistance
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamImpactScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamBounceHeight
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamBounceDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    slamRecoverDuration
-                );
+                EditorGUILayout.PropertyField(slamStartHeight);
+                EditorGUILayout.PropertyField(slamDownDuration);
+                EditorGUILayout.PropertyField(slamOvershootDistance);
+                EditorGUILayout.PropertyField(slamImpactScale);
+                EditorGUILayout.PropertyField(slamBounceHeight);
+                EditorGUILayout.PropertyField(slamBounceDuration);
+                EditorGUILayout.PropertyField(slamRecoverDuration);
 
                 break;
-
 
             // =================================================
             // Flash
             // =================================================
 
             case GeneralCardPlayAnimationType.Flash:
+                DrawSectionTitle("Flash Settings");
 
-                DrawSectionTitle(
-                    "Flash Settings"
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flashStartScale
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flashInDuration
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flashMiddleAlpha
-                );
-
-
-                EditorGUILayout.PropertyField(
-                    flashRecoverDuration
-                );
+                EditorGUILayout.PropertyField(flashStartScale);
+                EditorGUILayout.PropertyField(flashInDuration);
+                EditorGUILayout.PropertyField(flashMiddleAlpha);
+                EditorGUILayout.PropertyField(flashRecoverDuration);
 
                 break;
         }
 
-
         EditorGUILayout.Space(8f);
-
 
         // =====================================================
         // Outro
         // =====================================================
 
-        DrawSectionTitle(
-            "Outro Settings"
-        );
+        DrawSectionTitle("Outro Settings");
 
-
-        EditorGUILayout.PropertyField(
-            disappearScale
-        );
-
+        EditorGUILayout.PropertyField(disappearScale);
 
         /*
-         * fadeDuration �w�g��b Common Settings�A
-         * �ҥH�o�̤��ΦA�e�@���C
+         * fadeDuration 已經放在 Common Settings，
+         * 所以這裡不用再畫一次。
          */
 
+        DrawDiscardFlightSettings();
 
         serializedObject.ApplyModifiedProperties();
     }
 
+    // =========================================================
+    // Discard Flight
+    // =========================================================
+
+    private void DrawDiscardFlightSettings()
+    {
+        EditorGUILayout.Space(8f);
+
+        DrawSectionTitle("Discard Flight");
+
+        SerializedProperty discardTargetPointProperty = serializedObject.FindProperty("discardTargetPoint");
+        SerializedProperty discardFlightArcHeightProperty = serializedObject.FindProperty("discardFlightArcHeight");
+
+        if (discardTargetPointProperty == null || discardFlightArcHeightProperty == null)
+        {
+            EditorGUILayout.HelpBox("請先在 GeneralCardPlayAnimationController 加入 discardTargetPoint 與 discardFlightArcHeight 欄位。", MessageType.Warning);
+            return;
+        }
+
+        EditorGUILayout.PropertyField(discardTargetPointProperty);
+        EditorGUILayout.PropertyField(discardFlightArcHeightProperty);
+    }
 
     // =========================================================
     // Section Title
     // =========================================================
 
-    private void DrawSectionTitle(
-        string title
-    )
+    private void DrawSectionTitle(string title)
     {
         EditorGUILayout.Space(4f);
 
-
-        EditorGUILayout.LabelField(
-            title,
-            EditorStyles.boldLabel
-        );
+        EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
     }
 }
